@@ -36,17 +36,19 @@ public class JwtService {
     }
 
     public String generateToken(User user) {
+        Long roleId = user.getRoleId();
+        if (roleId == null && user.getUserRoles() != null && !user.getUserRoles().isEmpty()) {
+            roleId = user.getUserRoles().stream()
+                    .filter(ur -> ur.getRole() != null)
+                    .map(ur -> ur.getRole().getId())
+                    .findFirst()
+                    .orElse(null);
+        }
+
         Map<String, Object> claims = new HashMap<>();
         claims.put("email", user.getEmail());
         claims.put("username", user.getUsername());
-        java.util.List<String> roleNames = new java.util.ArrayList<>();
-        if (user.getRoles() != null) {
-            for (com.rodie.parcel.entity.Role r : user.getRoles()) {
-                roleNames.add(r.getName());
-            }
-        }
-        claims.put("roles", roleNames);
-        claims.put("role", roleNames.isEmpty() ? "" : roleNames.get(0));
+        claims.put("roleId", roleId);
 
         return Jwts.builder()
                 .claims(claims)

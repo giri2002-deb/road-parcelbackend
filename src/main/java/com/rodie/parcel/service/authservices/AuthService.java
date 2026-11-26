@@ -4,24 +4,18 @@ import com.rodie.parcel.dto.AuthResponse;
 import com.rodie.parcel.dto.ChangePasswordRequest;
 import com.rodie.parcel.dto.LoginRequest;
 import com.rodie.parcel.dto.SignupRequest;
-import com.rodie.parcel.entity.Role;
 import com.rodie.parcel.entity.User;
+import com.rodie.parcel.entity.UserRole;
 import com.rodie.parcel.repo.RoleRepository;
 import com.rodie.parcel.repo.UserRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.rodie.parcel.util.ValidationUtils;
 
 import java.time.LocalDateTime;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -31,7 +25,6 @@ public class AuthService {
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final AuthenticationManager authenticationManager;
     private final otpsevice otpService;
 
     @Transactional
@@ -42,21 +35,13 @@ public class AuthService {
         if (!ValidationUtils.isValidMobile(request.getPhone())) {
             throw new IllegalArgumentException("Invalid mobile number format");
         }
-        
+
         userRepository.findByEmail(request.getEmail()).ifPresent(u -> {
             throw new IllegalArgumentException("Email is already registered");
         });
         userRepository.findByMobile(request.getPhone()).ifPresent(u -> {
             throw new IllegalArgumentException("Phone number is already registered");
         });
-//        userRepository.findByEmail(request.getEmail()).ifPresent(
-//                u ->{
-//                    userRepository.
-//                }
-//        );
-
-        Role senderRole = roleRepository.findByName("SENDER")
-                .orElseGet(() -> roleRepository.save(Role.builder().name("SENDER").build()));
 
         User user = User.builder()
                 .email(request.getEmail())
@@ -66,15 +51,20 @@ public class AuthService {
                 .mobile(request.getPhone())
                 .emailVerifiedStatus("verified")
                 .mobileVerifiedStatus("verified")
+                .roleId(request.getRoleId())
                 .build();
 
-        com.rodie.parcel.entity.UserRole ur = com.rodie.parcel.entity.UserRole.builder()
-                .user(user)
-                .role(senderRole)
-                .status("APPROVED")
-                .approvedAt(java.time.LocalDateTime.now())
-                .build();
-        user.setUserRoles(new HashSet<>(Collections.singletonList(ur)));
+        if (request.getRoleId() != null) {
+            roleRepository.findById(request.getRoleId()).ifPresent(role -> {
+                UserRole userRole = UserRole.builder()
+                        .user(user)
+                        .role(role)
+                        .status("APPROVED")
+                        .approvedAt(LocalDateTime.now())
+                        .build();
+                user.getUserRoles().add(userRole);
+            });
+        }
 
         userRepository.save(user);
 
@@ -87,8 +77,7 @@ public class AuthService {
                 .email(user.getEmail())
                 .displayName(user.getDisplayName())
                 .mobile(user.getMobile())
-                .roles(Collections.singletonList("SENDER"))
-                .role("SENDER")
+                .roleId(resolveRoleId(user))
                 .build();
     }
 
@@ -131,11 +120,7 @@ public class AuthService {
         // Generate JWT
         String jwtToken = jwtService.generateToken(user);
 
-        // Roles
-        List<String> rolesList = user.getRoles()
-                .stream()
-                .map(Role::getName)
-                .collect(Collectors.toList());
+        Long roleId = resolveRoleId(user);
 
         return AuthResponse.builder()
                 .message("User logged in successfully")
@@ -144,9 +129,22 @@ public class AuthService {
                 .email(user.getEmail())
                 .displayName(user.getDisplayName())
                 .mobile(user.getMobile())
-                .roles(rolesList)
-                .role(rolesList.isEmpty() ? null : rolesList.get(0))
+                .roleId(roleId)
                 .build();
+    }
+
+    private Long resolveRoleId(User user) {
+        if (user.getRoleId() != null) {
+            return user.getRoleId();
+        }
+        if (user.getUserRoles() != null && !user.getUserRoles().isEmpty()) {
+            return user.getUserRoles().stream()
+                    .filter(ur -> ur.getRole() != null)
+                    .map(ur -> ur.getRole().getId())
+                    .findFirst()
+                    .orElse(null);
+        }
+        return null;
     }
 
     @Transactional
@@ -172,10 +170,6 @@ public class AuthService {
 
         String jwtToken = jwtService.generateToken(user);
 
-        List<String> rolesList = user.getRoles().stream()
-                .map(Role::getName)
-                .collect(Collectors.toList());
-
         return AuthResponse.builder()
                 .message("Password changed successfully")
                 .token(jwtToken)
@@ -183,8 +177,7 @@ public class AuthService {
                 .email(user.getEmail())
                 .displayName(user.getDisplayName())
                 .mobile(user.getMobile())
-                .roles(rolesList)
-                .role(rolesList.isEmpty() ? null : rolesList.get(0))
+                .roleId(resolveRoleId(user))
                 .build();
     }
 
@@ -220,10 +213,6 @@ public class AuthService {
 
         String jwtToken = jwtService.generateToken(user);
 
-        List<String> rolesList = user.getRoles().stream()
-                .map(Role::getName)
-                .collect(Collectors.toList());
-
         return AuthResponse.builder()
                 .message("Password reset successfully")
                 .token(jwtToken)
@@ -231,8 +220,7 @@ public class AuthService {
                 .email(user.getEmail())
                 .displayName(user.getDisplayName())
                 .mobile(user.getMobile())
-                .roles(rolesList)
-                .role(rolesList.isEmpty() ? null : rolesList.get(0))
+                .roleId(resolveRoleId(user))
                 .build();
     }
 }

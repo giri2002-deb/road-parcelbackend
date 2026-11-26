@@ -1,5 +1,6 @@
 package com.rodie.parcel.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
@@ -16,4 +17,6 @@ public class UserUpdateRequest {
     private String mobile;
     private String email;
     private String photoURL;
+    @JsonAlias("base_location")
+    private String baseLocation;
 }

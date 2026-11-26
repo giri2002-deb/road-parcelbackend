@@ -60,6 +60,13 @@ public class ParcelService {
                 .weight(request.getWeight())
                 .description(request.getDescription())
                 .deliveryDate(deliveryDate)
+                .title(request.getTitle())
+                .size(request.getSize())
+                .pickupLat(request.getPickupLat())
+                .pickupLng(request.getPickupLng())
+                .destinationLat(request.getDestinationLat())
+                .destinationLng(request.getDestinationLng())
+                .priceAmount(request.getPrice())
                 .status("CREATED")
                 .build();
 
@@ -195,6 +202,18 @@ public class ParcelService {
     }
 
     public ParcelResponse mapToResponse(Parcel p) {
+        // Resolve receiver user by mobile (if registered)
+        String receiverId = null;
+        Long receiverRoleId = null;
+        if (p.getReceiverMobile() != null && !p.getReceiverMobile().isBlank()) {
+            java.util.Optional<User> receiverOpt = userRepository.findByMobile(p.getReceiverMobile());
+            if (receiverOpt.isPresent()) {
+                User receiver = receiverOpt.get();
+                receiverId = "USR" + receiver.getId();
+                receiverRoleId = receiver.getRoleId();
+            }
+        }
+
         ParcelResponse response = ParcelResponse.builder()
                 .parcelId(p.getParcelId())
                 .pickupLocation(p.getPickupRegion() + ", " + p.getPickupAddress())
@@ -204,9 +223,18 @@ public class ParcelService {
                 .description(p.getDescription())
                 .receiverName(p.getReceiverName())
                 .receiverMobile(p.getReceiverMobile())
+                .receiverId(receiverId)
+                .receiverRoleId(receiverRoleId)
                 .deliveryDate(p.getDeliveryDate().toString())
                 .status(p.getStatus())
                 .senderId("USR" + p.getSender().getId())
+                .title(p.getTitle())
+                .size(p.getSize())
+                .pickupLat(p.getPickupLat())
+                .pickupLng(p.getPickupLng())
+                .destinationLat(p.getDestinationLat())
+                .destinationLng(p.getDestinationLng())
+                .price(p.getPriceAmount())
                 .pickupOtp(p.getPickupOtp())
                 .deliveryOtp(p.getDeliveryOtp())
                 .build();

@@ -64,6 +64,31 @@ public class Parcel {
     @Column(name = "delivery_otp")
     private String deliveryOtp;
 
+    @Column(name = "delivery_distance")
+    private String distance;
+
+    @Column(name = "price")
+    private String priceAmount;
+
+    @Column(name = "title")
+    private String title;
+
+    @Column(name = "size")
+    private String size;
+
+    @Column(name = "pickup_lat")
+    private Double pickupLat;
+
+    @Column(name = "pickup_lng")
+    private Double pickupLng;
+
+    @Column(name = "destination_lat")
+    private Double destinationLat;
+
+    @Column(name = "destination_lng")
+    private Double destinationLng;
+
+
     @Builder.Default
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();

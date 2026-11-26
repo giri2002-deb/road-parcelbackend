@@ -19,7 +19,20 @@ public class ParcelResponse {
     private String deliveryDate;
     private String status;
     private String senderId;
-    
+
+    // New order fields
+    private String title;
+    private String size;
+    private Double pickupLat;
+    private Double pickupLng;
+    private Double destinationLat;
+    private Double destinationLng;
+    private String price;
+
+    // Receiver user info (resolved from mobile)
+    private String receiverId;
+    private Long receiverRoleId;
+
     // Delivery info
     private String pickupOtp;
     private String deliveryOtp;

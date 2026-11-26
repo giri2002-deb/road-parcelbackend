@@ -1,5 +1,6 @@
 package com.rodie.parcel.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 import java.util.List;
 
@@ -16,6 +17,8 @@ public class UserResponse {
     private String displayName;
     private String mobile;
     private String photoURL;
+    @JsonProperty("base_location")
+    private String baseLocation;
     private String emailVerifiedStatus;
     private String mobileVerifiedStatus;
     private List<String> roles;

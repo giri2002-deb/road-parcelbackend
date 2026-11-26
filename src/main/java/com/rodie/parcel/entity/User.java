@@ -3,8 +3,10 @@ package com.rodie.parcel.entity;
 import jakarta.persistence.*;
 import lombok.*;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Collectors;
 
 @Entity
 @Table(name = "users")
@@ -47,6 +49,9 @@ public class User {
     @Column(name = "photo_url", columnDefinition = "TEXT")
     private String photoURL;
 
+    @Column(name = "base_location")
+    private String baseLocation;
+
     @Column(name = "last_login")
     private java.time.LocalDateTime lastLogin;
 
@@ -62,17 +67,20 @@ public class User {
     @Column(name = "is_active")
     private Boolean isActive = true;
 
+    @Column(name = "role_id")
+    private Long roleId;
+
     @Builder.Default
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
     private Set<UserRole> userRoles = new HashSet<>();
 
-    @Transient
-    public Set<Role> getRoles() {
-        if (userRoles == null) return new HashSet<>();
+    /**
+     * Convenience accessor — returns the Role objects from userRoles.
+     */
+    public List<Role> getRoles() {
         return userRoles.stream()
-                .filter(ur -> "APPROVED".equals(ur.getStatus()))
                 .map(UserRole::getRole)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toList());
     }
 
     public java.util.Map<String, String> getVerification() {

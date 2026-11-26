@@ -2,7 +2,6 @@ package com.rodie.parcel.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.*;
-import java.util.List;
 
 @Getter
 @Setter
@@ -16,8 +15,8 @@ public class AuthResponse {
     private Long id;
     private String token;
     private String email;
-    private List<String> roles;
-    private String role;
+    @com.fasterxml.jackson.annotation.JsonProperty("role_id")
+    private Long roleId;
     private String displayName;
     private String mobile;
     private String photoURL;

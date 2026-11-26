@@ -1,5 +1,6 @@
 package com.rodie.parcel.dto;
 
+import io.jsonwebtoken.security.Message;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
@@ -39,4 +40,22 @@ public class CreateParcelRequest {
 
     @NotBlank(message = "Delivery date is required")
     private String deliveryDate; // "2026-08-28"
+
+    private String title;
+
+    private String size;
+
+    private Double pickupLat;
+
+    private Double pickupLng;
+
+    private Double destinationLat;
+
+    private Double destinationLng;
+
+    private String price;
+
+
+
+
 }

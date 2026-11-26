@@ -115,6 +115,10 @@ public class UserService {
             user.setPhotoURL(request.getPhotoURL());
         }
 
+        if (request.getBaseLocation() != null) {
+            user.setBaseLocation(request.getBaseLocation());
+        }
+
         userRepository.save(user);
         UserResponse response = mapToUserResponse(user);
         response.setMessage("User details updated successfully");
@@ -269,6 +273,7 @@ public class UserService {
                 .displayName(user.getDisplayName())
                 .mobile(user.getMobile())
                 .photoURL(user.getPhotoURL())
+                .baseLocation(user.getBaseLocation())
                 .emailVerifiedStatus(user.getEmailVerifiedStatus())
                 .mobileVerifiedStatus(user.getMobileVerifiedStatus())
                 .roles(user.getRoles() != null ? user.getRoles().stream().map(Role::getName).collect(Collectors.toList()) : Collections.emptyList())

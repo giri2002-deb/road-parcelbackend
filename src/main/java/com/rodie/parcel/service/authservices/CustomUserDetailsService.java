@@ -1,7 +1,11 @@
 package com.rodie.parcel.service.authservices;
 
+import com.rodie.parcel.entity.Role;
 import com.rodie.parcel.entity.User;
+import com.rodie.parcel.entity.UserRole;
+import com.rodie.parcel.repo.RoleRepository;
 import com.rodie.parcel.repo.UserRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -11,15 +15,14 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 @Service
+@RequiredArgsConstructor
 public class CustomUserDetailsService implements UserDetailsService {
 
     private final UserRepository userRepository;
-
-    public CustomUserDetailsService(UserRepository userRepository) {
-        this.userRepository = userRepository;
-    }
+    private final RoleRepository roleRepository;
 
     @Override
     public UserDetails loadUserByUsername(String usernameOrEmail) throws UsernameNotFoundException {
@@ -29,16 +32,21 @@ public class CustomUserDetailsService implements UserDetailsService {
 
         List<GrantedAuthority> authorities = new ArrayList<>();
 
-        if (user.getRoles() != null) {
-            for (com.rodie.parcel.entity.Role role : user.getRoles()) {
-                String roleName = role.getName().startsWith("ROLE_") ? role.getName() : "ROLE_" + role.getName();
-                authorities.add(new SimpleGrantedAuthority(roleName));
-                if (role.getPermissions() != null) {
-                    role.getPermissions().forEach(permission -> {
-                        authorities.add(new SimpleGrantedAuthority(permission.getName()));
-                    });
+        // 1. Load role names from the UserRole join table (e.g. ROLE_SENDER, ROLE_TRAVELER)
+        Set<UserRole> userRoles = user.getUserRoles();
+        if (userRoles != null && !userRoles.isEmpty()) {
+            for (UserRole ur : userRoles) {
+                if (ur.getRole() != null && ur.getRole().getName() != null) {
+                    authorities.add(new SimpleGrantedAuthority("ROLE_" + ur.getRole().getName().toUpperCase()));
                 }
             }
+        }
+
+        // 2. Fallback: if no userRoles, resolve the role name from roleId
+        if (authorities.isEmpty() && user.getRoleId() != null) {
+            roleRepository.findById(user.getRoleId()).ifPresent(role ->
+                authorities.add(new SimpleGrantedAuthority("ROLE_" + role.getName().toUpperCase()))
+            );
         }
 
         return new org.springframework.security.core.userdetails.User(
@@ -46,6 +54,5 @@ public class CustomUserDetailsService implements UserDetailsService {
                 user.getPassword(),
                 authorities
         );
-
     }
 }

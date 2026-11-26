@@ -14,9 +14,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
@@ -81,18 +79,9 @@ public class DataInitializer implements CommandLineRunner {
                     .password(passwordEncoder.encode("Admin@123"))
                     .emailVerifiedStatus("verified")
                     .mobileVerifiedStatus("verified")
+                    .roleId(adminRole.getId())
                     .build();
 
-            Set<com.rodie.parcel.entity.UserRole> adminRoles = new HashSet<>();
-            for (Role role : Arrays.asList(adminRole, senderRole, travelerRole)) {
-                adminRoles.add(com.rodie.parcel.entity.UserRole.builder()
-                        .user(admin)
-                        .role(role)
-                        .status("APPROVED")
-                        .approvedAt(java.time.LocalDateTime.now())
-                        .build());
-            }
-            admin.setUserRoles(adminRoles);
             userRepository.save(admin);
             log.info("Seeded default Admin User: admin@roadparcel.com / Admin@123");
         }
@@ -106,18 +95,9 @@ public class DataInitializer implements CommandLineRunner {
                     .password(passwordEncoder.encode("SuperAdmin@123"))
                     .emailVerifiedStatus("verified")
                     .mobileVerifiedStatus("verified")
+                    .roleId(superAdminRole.getId())
                     .build();
 
-            Set<com.rodie.parcel.entity.UserRole> superAdminRoles = new HashSet<>();
-            for (Role role : Arrays.asList(superAdminRole, adminRole, senderRole, travelerRole)) {
-                superAdminRoles.add(com.rodie.parcel.entity.UserRole.builder()
-                        .user(superAdmin)
-                        .role(role)
-                        .status("APPROVED")
-                        .approvedAt(java.time.LocalDateTime.now())
-                        .build());
-            }
-            superAdmin.setUserRoles(superAdminRoles);
             userRepository.save(superAdmin);
             log.info("Seeded default Super Admin User: superadmin@roadparcel.com / SuperAdmin@123");
         }
