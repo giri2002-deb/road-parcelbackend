@@ -32,21 +32,38 @@ public class CustomUserDetailsService implements UserDetailsService {
 
         List<GrantedAuthority> authorities = new ArrayList<>();
 
-        // 1. Load role names from the UserRole join table (e.g. ROLE_SENDER, ROLE_TRAVELER)
-        Set<UserRole> userRoles = user.getUserRoles();
-        if (userRoles != null && !userRoles.isEmpty()) {
-            for (UserRole ur : userRoles) {
-                if (ur.getRole() != null && ur.getRole().getName() != null) {
-                    authorities.add(new SimpleGrantedAuthority("ROLE_" + ur.getRole().getName().toUpperCase()));
-                }
+        // 1. Grant authorities based on user's role_id (1=SENDER, 2=TRAVELER, 3=ADMIN, 4=SUPER_ADMIN)
+        if (user.getRoleId() != null) {
+            long roleId = user.getRoleId();
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + roleId));
+            if (roleId == 1L) {
+                authorities.add(new SimpleGrantedAuthority("ROLE_SENDER"));
+            } else if (roleId == 2L) {
+                authorities.add(new SimpleGrantedAuthority("ROLE_TRAVELER"));
+            } else if (roleId == 3L) {
+                authorities.add(new SimpleGrantedAuthority("ROLE_ADMIN"));
+            } else if (roleId == 4L) {
+                authorities.add(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"));
+            } else {
+                roleRepository.findById(roleId).ifPresent(role ->
+                        authorities.add(new SimpleGrantedAuthority("ROLE_" + role.getName().toUpperCase()))
+                );
             }
         }
 
-        // 2. Fallback: if no userRoles, resolve the role name from roleId
-        if (authorities.isEmpty() && user.getRoleId() != null) {
-            roleRepository.findById(user.getRoleId()).ifPresent(role ->
-                authorities.add(new SimpleGrantedAuthority("ROLE_" + role.getName().toUpperCase()))
-            );
+        // 2. Also load role IDs & names from the UserRole join table
+        Set<UserRole> userRoles = user.getUserRoles();
+        if (userRoles != null && !userRoles.isEmpty()) {
+            for (UserRole ur : userRoles) {
+                if (ur.getRole() != null) {
+                    if (ur.getRole().getId() != null) {
+                        authorities.add(new SimpleGrantedAuthority("ROLE_" + ur.getRole().getId()));
+                    }
+                    if (ur.getRole().getName() != null) {
+                        authorities.add(new SimpleGrantedAuthority("ROLE_" + ur.getRole().getName().toUpperCase()));
+                    }
+                }
+            }
         }
 
         return new org.springframework.security.core.userdetails.User(

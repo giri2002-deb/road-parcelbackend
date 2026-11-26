@@ -31,14 +31,14 @@ public class AdminController {
     private final AdminService adminService;
 
     @GetMapping("/stats")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     @Operation(summary = "Get Admin Statistics", description = "Retrieves aggregate marketplace statistics.")
     public ResponseEntity<Map<String, Object>> getStats() {
         return ResponseEntity.ok(adminService.getStats());
     }
 
     @GetMapping("/users")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     @Operation(summary = "Get All Users", description = "Retrieves a paginated list of all users in the system.")
     public ResponseEntity<org.springframework.data.domain.Page<com.rodie.parcel.dto.AdminUserResponse>> getAllUsers(
             @RequestParam(defaultValue = "0") int page,
@@ -48,14 +48,14 @@ public class AdminController {
     }
 
     @GetMapping("/users/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     @Operation(summary = "Get User Details", description = "Retrieves details of a specific user by ID.")
     public ResponseEntity<User> getUserById(@PathVariable Long id) {
         return ResponseEntity.ok(adminService.getUserById(id));
     }
 
     @PutMapping("/users/{id}/status")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     @Operation(summary = "Activate/Deactivate User", description = "Activates or deactivates a user account.")
     public ResponseEntity<User> updateUserStatus(
             @PathVariable Long id,
@@ -64,7 +64,7 @@ public class AdminController {
     }
 
     @GetMapping("/parcels")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     @Operation(summary = "Get All Parcels", description = "Retrieves a paginated list of all parcels in the system.")
     public ResponseEntity<org.springframework.data.domain.Page<ParcelResponse>> getAllParcels(
             @RequestParam(defaultValue = "0") int page,
@@ -74,21 +74,21 @@ public class AdminController {
     }
 
     @GetMapping("/travelers")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     @Operation(summary = "Get All Travelers", description = "Retrieves all traveler profiles in the system.")
     public ResponseEntity<List<UserProfileResponse>> getAllTravelers() {
         return ResponseEntity.ok(adminService.getAllTravelers());
     }
 
     @PostMapping("/regions")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     @Operation(summary = "Create Region", description = "Creates a new geographic region.")
     public ResponseEntity<Region> createRegion(@Valid @RequestBody RegionRequest request) {
         return ResponseEntity.ok(adminService.createRegion(request));
     }
 
     @PutMapping("/regions/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     @Operation(summary = "Update Region", description = "Updates details of an existing region.")
     public ResponseEntity<Region> updateRegion(
             @PathVariable String id,
@@ -97,27 +97,27 @@ public class AdminController {
     }
 
     @PostMapping("/agencies")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     @Operation(summary = "Create Agency", description = "Creates a new provider agency.")
     public ResponseEntity<Agency> createAgency(@Valid @RequestBody AgencyRequest request) {
         return ResponseEntity.ok(adminService.createAgency(request));
     }
 
     @GetMapping("/users/{userId}/roles")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     public ResponseEntity<java.util.List<com.rodie.parcel.entity.UserRole>> getUserRolesAccess(@PathVariable Long userId) {
         User user = adminService.getUserById(userId);
         return ResponseEntity.ok(new java.util.ArrayList<>(user.getUserRoles()));
     }
 
     @PutMapping("/users/{userId}/roles")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     public ResponseEntity<User> updateUserRolesAccess(@PathVariable Long userId, @RequestBody java.util.Map<String, String> body) {
         return ResponseEntity.ok(adminService.updateUserRolesAccess(userId, body.get("role"), body.get("status")));
     }
 
     @GetMapping("/travelers/pending")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     public ResponseEntity<org.springframework.data.domain.Page<com.rodie.parcel.entity.TravelerApplication>> getPendingTravelers(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
@@ -126,25 +126,25 @@ public class AdminController {
     }
 
     @GetMapping("/travelers/{applicationId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     public ResponseEntity<com.rodie.parcel.entity.TravelerApplication> getTravelerApplication(@PathVariable Long applicationId) {
         return ResponseEntity.ok(adminService.getTravelerApplication(applicationId));
     }
 
     @PutMapping("/travelers/{applicationId}/approve")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     public ResponseEntity<com.rodie.parcel.entity.TravelerApplication> approveTravelerApplication(@PathVariable Long applicationId) {
         return ResponseEntity.ok(adminService.approveTravelerApplication(applicationId));
     }
 
     @PutMapping("/travelers/{applicationId}/reject")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     public ResponseEntity<com.rodie.parcel.entity.TravelerApplication> rejectTravelerApplication(@PathVariable Long applicationId, @RequestBody java.util.Map<String, String> body) {
         return ResponseEntity.ok(adminService.rejectTravelerApplication(applicationId, body.get("reason")));
     }
 
     @GetMapping("/documents/pending")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     public ResponseEntity<org.springframework.data.domain.Page<com.rodie.parcel.entity.TravelerDocument>> getPendingDocuments(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
@@ -153,19 +153,19 @@ public class AdminController {
     }
 
     @PutMapping("/documents/{documentId}/approve")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     public ResponseEntity<com.rodie.parcel.entity.TravelerDocument> approveDocument(@PathVariable Long documentId) {
         return ResponseEntity.ok(adminService.approveDocument(documentId));
     }
 
     @PutMapping("/documents/{documentId}/reject")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     public ResponseEntity<com.rodie.parcel.entity.TravelerDocument> rejectDocument(@PathVariable Long documentId, @RequestBody java.util.Map<String, String> body) {
         return ResponseEntity.ok(adminService.rejectDocument(documentId, body.get("reason")));
     }
 
     @GetMapping("/delivery-applications")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     public ResponseEntity<org.springframework.data.domain.Page<com.rodie.parcel.dto.DeliveryApplicationResponse>> getDeliveryApplications(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
@@ -174,7 +174,7 @@ public class AdminController {
     }
 
     @GetMapping("/deliveries")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     public ResponseEntity<org.springframework.data.domain.Page<com.rodie.parcel.entity.Delivery>> getAllDeliveries(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
@@ -183,7 +183,7 @@ public class AdminController {
     } 
 
     @GetMapping("/payments")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
     public ResponseEntity<org.springframework.data.domain.Page<com.rodie.parcel.dto.PaymentResponse>> getPayments(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {

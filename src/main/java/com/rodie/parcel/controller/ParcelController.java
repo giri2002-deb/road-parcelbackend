@@ -29,7 +29,7 @@ public class ParcelController {
 
     @PostMapping
     @Operation(summary = "Create a new parcel", description = "Allows a sender to register a package in the CREATED status.")
-    @PreAuthorize("hasRole('SENDER')")
+    @PreAuthorize("hasAnyRole('1', 'SENDER')")
     public ResponseEntity<ApiResponse> createParcel(
             @Valid @RequestBody CreateParcelRequest request,
             @AuthenticationPrincipal UserDetails principal) {
@@ -42,7 +42,7 @@ public class ParcelController {
 
     @PostMapping("/{parcelId}/publish")
     @Operation(summary = "Publish a parcel", description = "Makes the parcel visible to travelers in the search list (Transitions status CREATED -> AVAILABLE).")
-    @PreAuthorize("hasRole('SENDER')")
+    @PreAuthorize("hasAnyRole('1', 'SENDER')")
     public ResponseEntity<ApiResponse> publishParcel(
             @PathVariable String parcelId,
             @AuthenticationPrincipal UserDetails principal) {
@@ -55,7 +55,7 @@ public class ParcelController {
 
     @GetMapping("/my")
     @Operation(summary = "Get current user's parcels", description = "Retrieves a list of parcels registered by the currently logged-in sender.")
-    @PreAuthorize("hasRole('SENDER')")
+    @PreAuthorize("hasAnyRole('1', 'SENDER')")
     public ResponseEntity<List<ParcelResponse>> getMyParcels(@AuthenticationPrincipal UserDetails principal) {
         if (principal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -65,7 +65,7 @@ public class ParcelController {
 
     @GetMapping("/search")
     @Operation(summary = "Search matching available parcels", description = "Allows a traveler to search for available parcels matching a route from one region to another.")
-    @PreAuthorize("hasRole('TRAVELER')")
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     public ResponseEntity<List<ParcelResponse>> searchParcels(
             @RequestParam String from,
             @RequestParam String to) {
@@ -74,14 +74,14 @@ public class ParcelController {
 
     @GetMapping("/available")
     @Operation(summary = "Get all available parcels", description = "Retrieves a list of all available parcels for travelers to see in the feed.")
-    @PreAuthorize("hasRole('TRAVELER')")
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     public ResponseEntity<List<ParcelResponse>> getAvailableParcels() {
         return ResponseEntity.ok(parcelService.getAvailableParcels());
     }
 
     @GetMapping("/matching")
     @Operation(summary = "Get matching parcels", description = "Retrieves available parcels that match the current traveler's active routes.")
-    @PreAuthorize("hasRole('TRAVELER')")
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     public ResponseEntity<List<ParcelResponse>> getMatchingParcels(@AuthenticationPrincipal UserDetails principal) {
         if (principal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -97,7 +97,7 @@ public class ParcelController {
 
     @PutMapping("/{parcelId}/cancel")
     @Operation(summary = "Cancel a parcel", description = "Allows the sender to cancel their parcel.")
-    @PreAuthorize("hasRole('SENDER')")
+    @PreAuthorize("hasAnyRole('1', 'SENDER')")
     public ResponseEntity<ApiResponse> cancelParcel(
             @PathVariable String parcelId,
             @AuthenticationPrincipal UserDetails principal) {

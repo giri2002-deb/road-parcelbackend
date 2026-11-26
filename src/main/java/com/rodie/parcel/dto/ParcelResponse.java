@@ -27,6 +27,7 @@ public class ParcelResponse {
     private Double pickupLng;
     private Double destinationLat;
     private Double destinationLng;
+    private String distance;
     private String price;
 
     // Receiver user info (resolved from mobile)

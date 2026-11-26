@@ -27,6 +27,7 @@ public class RouteController {
     private final RouteService routeService;
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     @Operation(summary = "Create traveler route", description = "Allows a user to log a travel route. Traveler identity is resolved from token.")
     public ResponseEntity<RouteResponse> createRoute(
             @Valid @RequestBody CreateRouteRequest request,
@@ -39,6 +40,7 @@ public class RouteController {
     }
 
     @GetMapping("/my")
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     @Operation(summary = "Get traveler routes", description = "Retrieves all travel routes registered by the current logged-in traveler.")
     public ResponseEntity<List<RouteResponse>> getMyRoutes(@AuthenticationPrincipal UserDetails principal) {
         if (principal == null) {

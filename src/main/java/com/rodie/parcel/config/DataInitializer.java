@@ -1,10 +1,12 @@
 package com.rodie.parcel.config;
 
 import com.rodie.parcel.entity.Agency;
+import com.rodie.parcel.entity.CompanyPrice;
 import com.rodie.parcel.entity.Region;
 import com.rodie.parcel.entity.Role;
 import com.rodie.parcel.entity.User;
 import com.rodie.parcel.repo.AgencyRepository;
+import com.rodie.parcel.repo.CompanyPriceRepository;
 import com.rodie.parcel.repo.RegionRepository;
 import com.rodie.parcel.repo.RoleRepository;
 import com.rodie.parcel.repo.UserRepository;
@@ -24,6 +26,7 @@ public class DataInitializer implements CommandLineRunner {
     private final RoleRepository roleRepository;
     private final RegionRepository regionRepository;
     private final AgencyRepository agencyRepository;
+    private final CompanyPriceRepository companyPriceRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -100,6 +103,16 @@ public class DataInitializer implements CommandLineRunner {
 
             userRepository.save(superAdmin);
             log.info("Seeded default Super Admin User: superadmin@roadparcel.com / SuperAdmin@123");
+        }
+
+        if (companyPriceRepository.count() == 0) {
+            companyPriceRepository.save(CompanyPrice.builder()
+                    .pricePerKm(10.0)
+                    .baseFare(0.0)
+                    .currency("INR")
+                    .isActive(true)
+                    .build());
+            log.info("Seeded default CompanyPrice: 10.0 INR/km");
         }
 
         log.info("Database seeding completed.");

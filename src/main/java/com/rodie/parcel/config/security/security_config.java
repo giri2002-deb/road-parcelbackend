@@ -47,11 +47,14 @@ public class security_config {
                                 "/api/auth/verify-otp",
                                 "/api/auth/forgot-password",
                                 "/api/auth/reset-password",
+                                "/api/locations/**",
+                                "/api/pricing",
+                                "/api/pricing/calculate",
                                 "/swagger-ui/**",
                                 "/v3/api-docs/**",
                                 "/swagger-ui.html"
                         ).permitAll()
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin/**").hasAnyRole("3", "ADMIN")
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session ->

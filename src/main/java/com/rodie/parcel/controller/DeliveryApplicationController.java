@@ -29,7 +29,7 @@ public class DeliveryApplicationController {
 
     @PostMapping("/delivery-applications")
     @Operation(summary = "Traveler applies for delivery", description = "Allows a traveler to apply to deliver a specific parcel using one of their active routes.")
-    @PreAuthorize("hasRole('TRAVELER')")
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     public ResponseEntity<DeliveryApplicationResponse> applyForDelivery(
             @Valid @RequestBody DeliveryApplicationRequest request,
             @AuthenticationPrincipal UserDetails principal) {
@@ -42,7 +42,7 @@ public class DeliveryApplicationController {
 
     @GetMapping("/delivery-applications/my")
     @Operation(summary = "Get traveler applications", description = "Retrieves all delivery applications submitted by the logged-in traveler.")
-    @PreAuthorize("hasRole('TRAVELER')")
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     public ResponseEntity<List<DeliveryApplicationResponse>> getMyApplications(@AuthenticationPrincipal UserDetails principal) {
         if (principal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -52,7 +52,7 @@ public class DeliveryApplicationController {
 
     @GetMapping("/parcels/{parcelId}/applications")
     @Operation(summary = "Get applications for a parcel", description = "Allows the parcel owner (sender) to see all traveler applications for their parcel.")
-    @PreAuthorize("hasRole('SENDER')")
+    @PreAuthorize("hasAnyRole('1', 'SENDER')")
     public ResponseEntity<List<DeliveryApplicationResponse>> getParcelApplications(
             @PathVariable String parcelId,
             @AuthenticationPrincipal UserDetails principal) {
@@ -64,7 +64,7 @@ public class DeliveryApplicationController {
 
     @PutMapping("/delivery-applications/{applicationId}/accept")
     @Operation(summary = "Sender accepts traveler application", description = "Allows the parcel owner (sender) to accept a traveler application. This rejects other applications and assigns the delivery.")
-    @PreAuthorize("hasRole('SENDER')")
+    @PreAuthorize("hasAnyRole('1', 'SENDER')")
     public ResponseEntity<ApiResponse> acceptApplication(
             @PathVariable String applicationId,
             @AuthenticationPrincipal UserDetails principal) {
@@ -80,7 +80,7 @@ public class DeliveryApplicationController {
 
     @PutMapping("/delivery-applications/{applicationId}/reject")
     @Operation(summary = "Sender rejects traveler application", description = "Allows the parcel owner to reject a delivery application.")
-    @PreAuthorize("hasRole('SENDER')")
+    @PreAuthorize("hasAnyRole('1', 'SENDER')")
     public ResponseEntity<ApiResponse> rejectApplication(
             @PathVariable String applicationId,
             @AuthenticationPrincipal UserDetails principal) {

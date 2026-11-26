@@ -25,14 +25,14 @@ public class SuperAdminController {
     private final SuperAdminService superAdminService;
 
     @GetMapping("/stats")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('4', 'SUPER_ADMIN')")
     @Operation(summary = "Get Super Admin Statistics", description = "Retrieves aggregate marketplace statistics for super admins.")
     public ResponseEntity<Map<String, Object>> getStats() {
         return ResponseEntity.ok(superAdminService.getStats());
     }
 
     @GetMapping("/admins")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('4', 'SUPER_ADMIN')")
     @Operation(summary = "Get All Admins", description = "Retrieves a paginated list of all admins.")
     public ResponseEntity<org.springframework.data.domain.Page<AdminUserResponse>> getAllAdmins(
             @RequestParam(defaultValue = "0") int page,
@@ -42,14 +42,14 @@ public class SuperAdminController {
     }
 
     @PostMapping("/admins")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('4', 'SUPER_ADMIN')")
     @Operation(summary = "Create an Admin", description = "Creates a new Admin user.")
     public ResponseEntity<User> createAdmin(@Valid @RequestBody SignupRequest request) {
         return ResponseEntity.ok(superAdminService.createAdmin(request));
     }
 
     @GetMapping("/users")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('4', 'SUPER_ADMIN')")
     @Operation(summary = "Get All Users", description = "Retrieves a paginated list of all users for super admin.")
     public ResponseEntity<org.springframework.data.domain.Page<AdminUserResponse>> getAllUsers(
             @RequestParam(defaultValue = "0") int page,
@@ -59,13 +59,13 @@ public class SuperAdminController {
     }
 
     @PutMapping("/users/{userId}/roles")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('4', 'SUPER_ADMIN')")
     public ResponseEntity<User> updateUserRole(@PathVariable Long userId, @RequestBody Map<String, String> body) {
         return ResponseEntity.ok(superAdminService.updateUserRole(userId, body.get("role"), body.get("status")));
     }
 
     @PutMapping("/users/{userId}/status")
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize("hasAnyRole('4', 'SUPER_ADMIN')")
     public ResponseEntity<User> updateUserStatus(@PathVariable Long userId, @RequestBody Map<String, Boolean> body) {
         return ResponseEntity.ok(superAdminService.updateUserStatus(userId, body.get("isActive")));
     }

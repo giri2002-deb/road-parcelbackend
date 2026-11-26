@@ -29,7 +29,7 @@ public class DeliveryController {
 
     @GetMapping("/my")
     @Operation(summary = "Get traveler assigned deliveries", description = "Retrieves a list of active and completed deliveries assigned to the current logged-in traveler.")
-    @PreAuthorize("hasRole('TRAVELER')")
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     public ResponseEntity<List<DeliveryResponse>> getMyDeliveries(@AuthenticationPrincipal UserDetails principal) {
         if (principal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -50,7 +50,7 @@ public class DeliveryController {
 
     @PutMapping("/{deliveryId}/pickup")
     @Operation(summary = "Pickup parcel", description = "Traveler marks the assigned parcel as picked up (Transitions status ASSIGNED -> PICKED_UP).")
-    @PreAuthorize("hasRole('TRAVELER')")
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     public ResponseEntity<DeliveryResponse> pickupParcel(
             @PathVariable String deliveryId,
             @AuthenticationPrincipal UserDetails principal) {
@@ -62,7 +62,7 @@ public class DeliveryController {
 
     @PutMapping("/{deliveryId}/start")
     @Operation(summary = "Start delivery transit", description = "Traveler marks the package as in transit (Transitions status PICKED_UP -> IN_TRANSIT).")
-    @PreAuthorize("hasRole('TRAVELER')")
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     public ResponseEntity<DeliveryResponse> startDelivery(
             @PathVariable String deliveryId,
             @AuthenticationPrincipal UserDetails principal) {
@@ -74,7 +74,7 @@ public class DeliveryController {
 
     @PostMapping("/{deliveryId}/send-otp")
     @Operation(summary = "Send delivery verification OTP", description = "Generates and logs/sends a 6-digit OTP code to the receiver's mobile number.")
-    @PreAuthorize("hasRole('TRAVELER')")
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     public ResponseEntity<ApiResponse> sendOtp(
             @PathVariable String deliveryId,
             @AuthenticationPrincipal UserDetails principal) {
@@ -102,7 +102,7 @@ public class DeliveryController {
 
     @PutMapping("/{deliveryId}/complete")
     @Operation(summary = "Complete delivery", description = "Transitions delivery status from OTP_VERIFIED to COMPLETED (Final state).")
-    @PreAuthorize("hasRole('TRAVELER')")
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     public ResponseEntity<DeliveryResponse> completeDelivery(
             @PathVariable String deliveryId,
             @AuthenticationPrincipal UserDetails principal) {

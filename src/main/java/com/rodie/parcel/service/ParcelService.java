@@ -30,6 +30,7 @@ public class ParcelService {
     private final NotificationService notificationService;
     private final DeliveryRepository deliveryRepository;
     private final com.rodie.parcel.repo.RouteRepository routeRepository;
+    private final PricingService pricingService;
     private final Random random = new Random();
 
     @Transactional
@@ -45,6 +46,22 @@ public class ParcelService {
         String parcelId = "PAR" + dateStr + String.format("%04d", random.nextInt(10000));
         while (parcelRepository.findByParcelId(parcelId).isPresent()) {
             parcelId = "PAR" + dateStr + String.format("%04d", random.nextInt(10000));
+        }
+
+        String calculatedDistance = null;
+        String resolvedPrice = request.getPrice();
+        if (request.getPickupLat() != null && request.getPickupLng() != null
+                && request.getDestinationLat() != null && request.getDestinationLng() != null) {
+            DistancePriceResponse distPrice = pricingService.calculateDistanceAndPrice(
+                    request.getPickupLat(),
+                    request.getPickupLng(),
+                    request.getDestinationLat(),
+                    request.getDestinationLng()
+            );
+            calculatedDistance = distPrice.getDistanceText();
+            if (resolvedPrice == null || resolvedPrice.isBlank()) {
+                resolvedPrice = String.valueOf(distPrice.getTotalPrice());
+            }
         }
 
         Parcel parcel = Parcel.builder()
@@ -66,7 +83,8 @@ public class ParcelService {
                 .pickupLng(request.getPickupLng())
                 .destinationLat(request.getDestinationLat())
                 .destinationLng(request.getDestinationLng())
-                .priceAmount(request.getPrice())
+                .distance(calculatedDistance)
+                .priceAmount(resolvedPrice)
                 .status("CREATED")
                 .build();
 
@@ -234,6 +252,7 @@ public class ParcelService {
                 .pickupLng(p.getPickupLng())
                 .destinationLat(p.getDestinationLat())
                 .destinationLng(p.getDestinationLng())
+                .distance(p.getDistance())
                 .price(p.getPriceAmount())
                 .pickupOtp(p.getPickupOtp())
                 .deliveryOtp(p.getDeliveryOtp())

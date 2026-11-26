@@ -121,7 +121,7 @@ public class UserController {
                 .orElseThrow(() -> new IllegalArgumentException("Authenticated user not found")));
         
         boolean isAdmin = principal.getAuthorities().stream()
-                .anyMatch(auth -> auth.getAuthority().equals("ROLE_ADMIN"));
+                .anyMatch(auth -> auth.getAuthority().equals("ROLE_3") || auth.getAuthority().equals("ROLE_ADMIN"));
         
         if (!currentUser.getId().equals(request.getUserId()) && !isAdmin) {
             throw new AccessDeniedException("You are not authorized to update this user's details");
