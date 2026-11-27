@@ -1,6 +1,7 @@
 package com.rodie.parcel.dto;
 
 import lombok.*;
+import java.util.List;
 
 @Getter
 @Setter
@@ -38,6 +39,11 @@ public class ParcelResponse {
     private String pickupOtp;
     private String deliveryOtp;
     private AssignedTraveler assignedTraveler;
+
+    // Geolocation search distances & tracking timeline list
+    private Double pickupDistanceKm;
+    private Double deliveryDistanceKm;
+    private List<TrackingResponse.TrackingEventDetail> trackingEvents;
 
     @Getter
     @Setter

@@ -64,6 +64,14 @@ public class User {
     private String mobileVerifiedStatus = "pending";
 
     @Builder.Default
+    @Column(name = "traveler_verified")
+    private Boolean travelerVerified = false;
+
+    @Builder.Default
+    @Column(name = "traveler_verification_status")
+    private String travelerVerificationStatus = "NOT_SUBMITTED"; // NOT_SUBMITTED, PENDING, UNDER_REVIEW, APPROVED, REJECTED
+
+    @Builder.Default
     @Column(name = "is_active")
     private Boolean isActive = true;
 
@@ -87,6 +95,7 @@ public class User {
         java.util.Map<String, String> verification = new java.util.HashMap<>();
         verification.put("email", emailVerifiedStatus != null ? emailVerifiedStatus : "pending");
         verification.put("mobile", mobileVerifiedStatus != null ? mobileVerifiedStatus : "pending");
+        verification.put("traveler", travelerVerificationStatus != null ? travelerVerificationStatus : "NOT_SUBMITTED");
         return verification;
     }
 }

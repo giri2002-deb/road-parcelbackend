@@ -63,20 +63,39 @@ public class ParcelController {
         return ResponseEntity.ok(parcelService.getMyParcels(principal.getUsername()));
     }
 
-    @GetMapping("/search")
-    @Operation(summary = "Search matching available parcels", description = "Allows a traveler to search for available parcels matching a route from one region to another.")
+    @GetMapping({"/search", "/search/geo"})
+    @Operation(
+            summary = "Search available parcels nearby pickup and/or delivery locations",
+            description = "Allows an admin-verified traveler to search all available surrounding parcels within radiusKm using pickup ('from'/'fromLat','fromLng'), delivery ('to'/'toLat','toLng'), both, or a single nearby location ('location'/'lat','lng'), returning each parcel with distance info and its tracking event list."
+    )
     @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     public ResponseEntity<List<ParcelResponse>> searchParcels(
-            @RequestParam String from,
-            @RequestParam String to) {
-        return ResponseEntity.ok(parcelService.searchParcels(from, to));
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) Double fromLat,
+            @RequestParam(required = false) Double fromLng,
+            @RequestParam(required = false) Double toLat,
+            @RequestParam(required = false) Double toLng,
+            @RequestParam(required = false) String location,
+            @RequestParam(required = false) Double lat,
+            @RequestParam(required = false) Double lng,
+            @RequestParam(defaultValue = "50.0") Double radiusKm,
+            @AuthenticationPrincipal UserDetails principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(parcelService.searchParcels(
+                from, to, fromLat, fromLng, toLat, toLng, location, lat, lng, radiusKm, principal.getUsername()));
     }
 
     @GetMapping("/available")
-    @Operation(summary = "Get all available parcels", description = "Retrieves a list of all available parcels for travelers to see in the feed.")
+    @Operation(summary = "Get all available parcels", description = "Retrieves a list of all available parcels for admin-verified travelers.")
     @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
-    public ResponseEntity<List<ParcelResponse>> getAvailableParcels() {
-        return ResponseEntity.ok(parcelService.getAvailableParcels());
+    public ResponseEntity<List<ParcelResponse>> getAvailableParcels(@AuthenticationPrincipal UserDetails principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(parcelService.getAvailableParcels(principal.getUsername()));
     }
 
     @GetMapping("/matching")

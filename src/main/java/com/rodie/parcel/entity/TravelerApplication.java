@@ -39,4 +39,46 @@ public class TravelerApplication {
 
     @Column(name = "rejection_reason", columnDefinition = "TEXT")
     private String rejectionReason;
+
+    @Column(name = "verification_code", unique = true)
+    private String verificationCode;
+
+    @Column(name = "full_name")
+    private String fullName;
+
+    @Column(name = "phone")
+    private String phone;
+
+    @Column(name = "government_id_type")
+    private String governmentIdType;
+
+    @Column(name = "government_id_number")
+    private String governmentIdNumber;
+
+    @Column(name = "government_id_url", columnDefinition = "TEXT")
+    private String governmentIdUrl;
+
+    @Column(name = "selfie_url", columnDefinition = "TEXT")
+    private String selfieUrl;
+
+    @Column(name = "vehicle_type")
+    private String vehicleType;
+
+    @Column(name = "vehicle_number")
+    private String vehicleNumber;
+
+    @Column(name = "driving_license_number")
+    private String drivingLicenseNumber;
+
+    @Column(name = "driving_license_url", columnDefinition = "TEXT")
+    private String drivingLicenseUrl;
+
+    @Column(name = "address", columnDefinition = "TEXT")
+    private String address;
+
+    @Column(name = "notes", columnDefinition = "TEXT")
+    private String notes;
+
+    @Column(name = "admin_remarks", columnDefinition = "TEXT")
+    private String adminRemarks;
 }

@@ -1,10 +1,12 @@
 package com.rodie.parcel.controller;
 
+import com.rodie.parcel.dto.AdminVerificationActionRequest;
 import com.rodie.parcel.dto.AgencyRequest;
 import com.rodie.parcel.dto.ParcelResponse;
 import com.rodie.parcel.dto.RegionRequest;
 import com.rodie.parcel.dto.UserProfileResponse;
 import com.rodie.parcel.dto.UserStatusRequest;
+import com.rodie.parcel.dto.VerificationResponse;
 import com.rodie.parcel.entity.Agency;
 import com.rodie.parcel.entity.Region;
 import com.rodie.parcel.entity.User;
@@ -16,6 +18,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -116,9 +120,59 @@ public class AdminController {
         return ResponseEntity.ok(adminService.updateUserRolesAccess(userId, body.get("role"), body.get("status")));
     }
 
+    @GetMapping("/verifications")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
+    @Operation(summary = "Get All Verifications for Admin Frontend", description = "Retrieves paginated verification requests (optionally filtered by status: PENDING, APPROVED, REJECTED, ALL) with user and document details.")
+    public ResponseEntity<org.springframework.data.domain.Page<VerificationResponse>> getVerifications(
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size);
+        return ResponseEntity.ok(adminService.getVerifications(status, pageable));
+    }
+
+    @GetMapping("/verifications/pending")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
+    @Operation(summary = "Get Pending Verifications", description = "Retrieves paginated pending verification requests for admin review.")
+    public ResponseEntity<org.springframework.data.domain.Page<VerificationResponse>> getPendingVerifications(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size);
+        return ResponseEntity.ok(adminService.getVerifications("PENDING", pageable));
+    }
+
+    @GetMapping("/verifications/{verificationId}")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
+    @Operation(summary = "Get Verification Details", description = "Retrieves detailed verification record and documents by verification ID.")
+    public ResponseEntity<VerificationResponse> getVerificationById(@PathVariable Long verificationId) {
+        return ResponseEntity.ok(adminService.getTravelerApplication(verificationId));
+    }
+
+    @PutMapping("/verifications/{verificationId}/approve")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
+    @Operation(summary = "Approve Verification", description = "Approves a traveler verification request, unlocking parcel search and retrieval for that traveler.")
+    public ResponseEntity<VerificationResponse> approveVerification(
+            @PathVariable Long verificationId,
+            @RequestBody(required = false) AdminVerificationActionRequest request,
+            @AuthenticationPrincipal UserDetails principal) {
+        String adminUsername = principal != null ? principal.getUsername() : null;
+        return ResponseEntity.ok(adminService.approveVerification(verificationId, adminUsername, request));
+    }
+
+    @PutMapping("/verifications/{verificationId}/reject")
+    @PreAuthorize("hasAnyRole('3', 'ADMIN')")
+    @Operation(summary = "Reject Verification", description = "Rejects a traveler verification request with reason and keeps parcel access locked.")
+    public ResponseEntity<VerificationResponse> rejectVerification(
+            @PathVariable Long verificationId,
+            @RequestBody(required = false) AdminVerificationActionRequest request,
+            @AuthenticationPrincipal UserDetails principal) {
+        String adminUsername = principal != null ? principal.getUsername() : null;
+        return ResponseEntity.ok(adminService.rejectVerification(verificationId, adminUsername, request));
+    }
+
     @GetMapping("/travelers/pending")
     @PreAuthorize("hasAnyRole('3', 'ADMIN')")
-    public ResponseEntity<org.springframework.data.domain.Page<com.rodie.parcel.entity.TravelerApplication>> getPendingTravelers(
+    public ResponseEntity<org.springframework.data.domain.Page<VerificationResponse>> getPendingTravelers(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size);
@@ -127,20 +181,28 @@ public class AdminController {
 
     @GetMapping("/travelers/{applicationId}")
     @PreAuthorize("hasAnyRole('3', 'ADMIN')")
-    public ResponseEntity<com.rodie.parcel.entity.TravelerApplication> getTravelerApplication(@PathVariable Long applicationId) {
+    public ResponseEntity<VerificationResponse> getTravelerApplication(@PathVariable Long applicationId) {
         return ResponseEntity.ok(adminService.getTravelerApplication(applicationId));
     }
 
     @PutMapping("/travelers/{applicationId}/approve")
     @PreAuthorize("hasAnyRole('3', 'ADMIN')")
-    public ResponseEntity<com.rodie.parcel.entity.TravelerApplication> approveTravelerApplication(@PathVariable Long applicationId) {
-        return ResponseEntity.ok(adminService.approveTravelerApplication(applicationId));
+    public ResponseEntity<VerificationResponse> approveTravelerApplication(
+            @PathVariable Long applicationId,
+            @AuthenticationPrincipal UserDetails principal) {
+        String adminUsername = principal != null ? principal.getUsername() : null;
+        return ResponseEntity.ok(adminService.approveVerification(applicationId, adminUsername, null));
     }
 
     @PutMapping("/travelers/{applicationId}/reject")
     @PreAuthorize("hasAnyRole('3', 'ADMIN')")
-    public ResponseEntity<com.rodie.parcel.entity.TravelerApplication> rejectTravelerApplication(@PathVariable Long applicationId, @RequestBody java.util.Map<String, String> body) {
-        return ResponseEntity.ok(adminService.rejectTravelerApplication(applicationId, body.get("reason")));
+    public ResponseEntity<VerificationResponse> rejectTravelerApplication(
+            @PathVariable Long applicationId,
+            @RequestBody java.util.Map<String, String> body,
+            @AuthenticationPrincipal UserDetails principal) {
+        String adminUsername = principal != null ? principal.getUsername() : null;
+        return ResponseEntity.ok(adminService.rejectVerification(
+                applicationId, adminUsername, new AdminVerificationActionRequest(body.get("reason"), body.get("remarks"))));
     }
 
     @GetMapping("/documents/pending")

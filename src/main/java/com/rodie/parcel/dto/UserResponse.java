@@ -21,5 +21,7 @@ public class UserResponse {
     private String baseLocation;
     private String emailVerifiedStatus;
     private String mobileVerifiedStatus;
+    private Boolean travelerVerified;
+    private String travelerVerificationStatus;
     private List<String> roles;
 }

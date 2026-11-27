@@ -1,7 +1,7 @@
 package com.rodie.parcel.controller;
 
 import com.rodie.parcel.dto.TravelerApplicationRequest;
-import com.rodie.parcel.entity.TravelerApplication;
+import com.rodie.parcel.dto.VerificationResponse;
 import com.rodie.parcel.entity.TravelerDocument;
 import com.rodie.parcel.service.TravelerService;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +20,7 @@ public class TravelerController {
     private final TravelerService travelerService;
 
     @PostMapping("/application")
-    public ResponseEntity<TravelerApplication> submitApplication(
+    public ResponseEntity<VerificationResponse> submitApplication(
             @AuthenticationPrincipal UserDetails principal,
             @RequestBody TravelerApplicationRequest request) {
         if (principal == null) throw new IllegalArgumentException("Not authenticated");
@@ -28,7 +28,7 @@ public class TravelerController {
     }
 
     @GetMapping("/application")
-    public ResponseEntity<TravelerApplication> getApplication(@AuthenticationPrincipal UserDetails principal) {
+    public ResponseEntity<VerificationResponse> getApplication(@AuthenticationPrincipal UserDetails principal) {
         if (principal == null) throw new IllegalArgumentException("Not authenticated");
         return ResponseEntity.ok(travelerService.getApplication(principal.getUsername()));
     }

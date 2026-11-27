@@ -276,6 +276,8 @@ public class UserService {
                 .baseLocation(user.getBaseLocation())
                 .emailVerifiedStatus(user.getEmailVerifiedStatus())
                 .mobileVerifiedStatus(user.getMobileVerifiedStatus())
+                .travelerVerified(Boolean.TRUE.equals(user.getTravelerVerified()))
+                .travelerVerificationStatus(user.getTravelerVerificationStatus())
                 .roles(user.getRoles() != null ? user.getRoles().stream().map(Role::getName).collect(Collectors.toList()) : Collections.emptyList())
                 .build();
     }

@@ -27,10 +27,13 @@ public class DeliveryApplicationService {
     private final TrackingService trackingService;
     private final NotificationService notificationService;
     private final ChatService chatService;
+    private final VerificationService verificationService;
     private final Random random = new Random();
 
     @Transactional
     public DeliveryApplicationResponse applyForDelivery(DeliveryApplicationRequest request, String username) {
+        verificationService.assertTravelerVerified(username);
+
         User traveler = userRepository.findByEmail(username)
                 .orElseGet(() -> userRepository.findByMobile(username)
                 .orElseThrow(() -> new IllegalArgumentException("Traveler not found")));

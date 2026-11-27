@@ -1,9 +1,11 @@
 package com.rodie.parcel.service;
 
+import com.rodie.parcel.dto.AdminVerificationActionRequest;
 import com.rodie.parcel.dto.AgencyRequest;
 import com.rodie.parcel.dto.ParcelResponse;
 import com.rodie.parcel.dto.RegionRequest;
 import com.rodie.parcel.dto.UserProfileResponse;
+import com.rodie.parcel.dto.VerificationResponse;
 import com.rodie.parcel.entity.Agency;
 import com.rodie.parcel.entity.Region;
 import com.rodie.parcel.entity.User;
@@ -35,6 +37,8 @@ public class AdminService {
     private final com.rodie.parcel.repo.RoleRepository roleRepository;
     private final com.rodie.parcel.repo.DeliveryApplicationRepository deliveryApplicationRepository;
     private final com.rodie.parcel.repo.DeliveryRepository deliveryRepository;
+    private final VerificationService verificationService;
+    private final NotificationService notificationService;
 
         @Transactional(readOnly = true)
         public Map<String, Object> getStats() {
@@ -75,6 +79,8 @@ public class AdminService {
                 .mobile(user.getMobile())
                 .roles(user.getRoles().stream().map(com.rodie.parcel.entity.Role::getName).collect(Collectors.toList()))
                 .verification(user.getVerification())
+                .travelerVerified(Boolean.TRUE.equals(user.getTravelerVerified()))
+                .travelerVerificationStatus(user.getTravelerVerificationStatus())
                 .isActive(user.getIsActive())
                 .build());
     }
@@ -139,60 +145,152 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
-    public org.springframework.data.domain.Page<com.rodie.parcel.entity.TravelerApplication> getPendingTravelers(org.springframework.data.domain.Pageable pageable) {
-        return travelerApplicationRepository.findByStatus("PENDING", pageable);
+    public org.springframework.data.domain.Page<VerificationResponse> getVerifications(
+            String status,
+            org.springframework.data.domain.Pageable pageable) {
+        if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status)) {
+            return travelerApplicationRepository.findAllByOrderBySubmittedAtDesc(pageable)
+                    .map(verificationService::mapToResponse);
+        }
+        return travelerApplicationRepository.findByStatusOrderBySubmittedAtDesc(status.trim().toUpperCase(), pageable)
+                .map(verificationService::mapToResponse);
     }
 
     @Transactional(readOnly = true)
-    public com.rodie.parcel.entity.TravelerApplication getTravelerApplication(Long id) {
-        return travelerApplicationRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Traveler application not found"));
+    public org.springframework.data.domain.Page<VerificationResponse> getPendingTravelers(org.springframework.data.domain.Pageable pageable) {
+        return travelerApplicationRepository.findByStatusOrderBySubmittedAtDesc("PENDING", pageable)
+                .map(verificationService::mapToResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public VerificationResponse getTravelerApplication(Long id) {
+        com.rodie.parcel.entity.TravelerApplication app = travelerApplicationRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Verification request not found"));
+        return verificationService.mapToResponse(app);
     }
 
     @Transactional
-    public com.rodie.parcel.entity.TravelerApplication approveTravelerApplication(Long id) {
-        com.rodie.parcel.entity.TravelerApplication app = travelerApplicationRepository.findById(id).orElseThrow();
+    public VerificationResponse approveVerification(Long id, String adminUsername, AdminVerificationActionRequest request) {
+        com.rodie.parcel.entity.TravelerApplication app = travelerApplicationRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Verification request not found"));
+
+        User adminUser = null;
+        if (adminUsername != null && !adminUsername.isBlank()) {
+            adminUser = userRepository.findByEmail(adminUsername)
+                    .orElseGet(() -> userRepository.findByMobile(adminUsername).orElse(null));
+        }
+
         app.setStatus("APPROVED");
         app.setApprovedAt(java.time.LocalDateTime.now());
-        
-        // Approve Traveler Role
+        app.setRejectedAt(null);
+        app.setRejectionReason(null);
+        if (adminUser != null) {
+            app.setApprovedBy(adminUser.getId());
+        }
+        if (request != null && request.getRemarks() != null && !request.getRemarks().isBlank()) {
+            app.setAdminRemarks(request.getRemarks().trim());
+        }
+
         User user = app.getUser();
-        java.util.Optional<com.rodie.parcel.entity.UserRole> travelerRole = user.getUserRoles().stream()
-                .filter(ur -> "TRAVELER".equals(ur.getRole().getName()))
+        user.setTravelerVerified(true);
+        user.setTravelerVerificationStatus("APPROVED");
+
+        com.rodie.parcel.entity.Role travelerRole = roleRepository.findByName("TRAVELER")
+                .orElseGet(() -> roleRepository.save(com.rodie.parcel.entity.Role.builder().name("TRAVELER").build()));
+
+        java.util.Optional<com.rodie.parcel.entity.UserRole> travelerUserRole = user.getUserRoles().stream()
+                .filter(ur -> ur.getRole() != null && "TRAVELER".equalsIgnoreCase(ur.getRole().getName()))
                 .findFirst();
 
-        if (travelerRole.isPresent()) {
-            com.rodie.parcel.entity.UserRole ur = travelerRole.get();
+        if (travelerUserRole.isPresent()) {
+            com.rodie.parcel.entity.UserRole ur = travelerUserRole.get();
             ur.setStatus("APPROVED");
             ur.setApprovedAt(java.time.LocalDateTime.now());
+            if (adminUser != null) {
+                ur.setApprovedBy(adminUser.getId());
+            }
         } else {
-            com.rodie.parcel.entity.Role role = roleRepository.findByName("TRAVELER").orElseThrow();
             user.getUserRoles().add(com.rodie.parcel.entity.UserRole.builder()
-                    .user(user).role(role).status("APPROVED").approvedAt(java.time.LocalDateTime.now()).build());
+                    .user(user)
+                    .role(travelerRole)
+                    .status("APPROVED")
+                    .approvedBy(adminUser != null ? adminUser.getId() : null)
+                    .approvedAt(java.time.LocalDateTime.now())
+                    .build());
         }
-        userRepository.save(user);
 
-        return travelerApplicationRepository.save(app);
+        if (user.getRoleId() == null) {
+            user.setRoleId(travelerRole.getId());
+        }
+
+        Long adminId = adminUser != null ? adminUser.getId() : null;
+        travelerDocumentRepository.findByUserId(user.getId()).forEach(doc -> {
+            if ("PENDING".equalsIgnoreCase(doc.getVerificationStatus())) {
+                doc.setVerificationStatus("VERIFIED");
+                doc.setVerifiedAt(java.time.LocalDateTime.now());
+                doc.setVerifiedBy(adminId);
+                travelerDocumentRepository.save(doc);
+            }
+        });
+
+        userRepository.save(user);
+        travelerApplicationRepository.save(app);
+
+        notificationService.sendNotification(
+                user.getId(),
+                "Verification Approved",
+                "Your traveler verification has been approved by admin. You can now search and accept parcels.",
+                "TRAVELER_VERIFIED"
+        );
+
+        return verificationService.mapToResponse(app);
     }
 
     @Transactional
-    public com.rodie.parcel.entity.TravelerApplication rejectTravelerApplication(Long id, String reason) {
-        com.rodie.parcel.entity.TravelerApplication app = travelerApplicationRepository.findById(id).orElseThrow();
+    public VerificationResponse rejectVerification(Long id, String adminUsername, AdminVerificationActionRequest request) {
+        com.rodie.parcel.entity.TravelerApplication app = travelerApplicationRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Verification request not found"));
+
+        String reason = (request != null && request.getReason() != null && !request.getReason().isBlank())
+                ? request.getReason().trim()
+                : "Verification rejected by admin";
+
         app.setStatus("REJECTED");
         app.setRejectedAt(java.time.LocalDateTime.now());
         app.setRejectionReason(reason);
-        
-        // Reject Traveler Role
-        User user = app.getUser();
-        user.getUserRoles().stream()
-                .filter(ur -> "TRAVELER".equals(ur.getRole().getName()))
-                .findFirst()
-                .ifPresent(ur -> {
-                    ur.setStatus("REJECTED");
-                });
-        userRepository.save(user);
+        if (request != null && request.getRemarks() != null && !request.getRemarks().isBlank()) {
+            app.setAdminRemarks(request.getRemarks().trim());
+        }
 
-        return travelerApplicationRepository.save(app);
+        User user = app.getUser();
+        user.setTravelerVerified(false);
+        user.setTravelerVerificationStatus("REJECTED");
+        user.getUserRoles().stream()
+                .filter(ur -> ur.getRole() != null && "TRAVELER".equalsIgnoreCase(ur.getRole().getName()))
+                .findFirst()
+                .ifPresent(ur -> ur.setStatus("REJECTED"));
+
+        userRepository.save(user);
+        travelerApplicationRepository.save(app);
+
+        notificationService.sendNotification(
+                user.getId(),
+                "Verification Rejected",
+                "Your traveler verification was rejected: " + reason,
+                "TRAVELER_VERIFICATION_REJECTED"
+        );
+
+        return verificationService.mapToResponse(app);
+    }
+
+    @Transactional
+    public VerificationResponse approveTravelerApplication(Long id) {
+        return approveVerification(id, null, null);
+    }
+
+    @Transactional
+    public VerificationResponse rejectTravelerApplication(Long id, String reason) {
+        return rejectVerification(id, null, new AdminVerificationActionRequest(reason, null));
     }
 
     @Transactional(readOnly = true)

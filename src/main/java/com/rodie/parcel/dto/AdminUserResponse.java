@@ -17,5 +17,7 @@ public class AdminUserResponse {
     private String mobile;
     private List<String> roles;
     private Map<String, String> verification;
+    private Boolean travelerVerified;
+    private String travelerVerificationStatus;
     private Boolean isActive;
 }
