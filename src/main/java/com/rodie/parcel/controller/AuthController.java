@@ -37,6 +37,23 @@ public class AuthController {
         return ResponseEntity.ok(authService.login(request));
     }
 
+    @PostMapping("/google")
+    @Operation(summary = "Log in or register with Google", description = "Verifies a Google ID token or access token, logs in or registers the user, and assigns/returns exact role 1 (SENDER) or 2 (TRAVELER).")
+    public ResponseEntity<AuthResponse> googleLogin(@RequestBody GoogleLoginRequest request) {
+        return ResponseEntity.ok(authService.googleLogin(request));
+    }
+
+    @PostMapping({"/select-role", "/google/role"})
+    @Operation(summary = "Select user role (1 or 2)", description = "Allows an authenticated user (e.g. after Google login) to select exact role 1 (SENDER) or 2 (TRAVELER) and receive an updated JWT.")
+    public ResponseEntity<AuthResponse> selectRole(
+            @AuthenticationPrincipal UserDetails principal,
+            @RequestBody SelectRoleRequest request) {
+        if (principal == null) {
+            throw new IllegalArgumentException("Not authenticated");
+        }
+        return ResponseEntity.ok(authService.selectRole(principal.getUsername(), request));
+    }
+
     @PostMapping("/send-otp")
     @Operation(summary = "Send OTP to user's email or mobile", description = "Generates and sends a 6-digit verification code to the specified email or mobile number.")
     public ResponseEntity<java.util.Map<String, String>> sendOtp(@RequestParam String emailOrMobile) {

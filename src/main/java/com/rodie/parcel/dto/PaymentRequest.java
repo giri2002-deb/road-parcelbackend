@@ -10,8 +10,10 @@ import lombok.*;
 @Builder
 public class PaymentRequest {
 
+    private String parcelId;
+
     @NotBlank(message = "Payment method is required")
-    private String paymentMethod; // CARD, CASH, UPI
+    private String paymentMethod; // CARD, CASH, UPI, WALLET, NETBANKING
 
     private Double amount;
     private String transactionReference;

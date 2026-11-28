@@ -1,4 +1,7 @@
--- Ensure role_id and traveler verification columns exist on users without dropping existing data
+-- Ensure role_id, traveler verification, and Google OAuth columns exist on users without dropping existing data
 ALTER TABLE IF EXISTS users ADD COLUMN IF NOT EXISTS role_id BIGINT;
 ALTER TABLE IF EXISTS users ADD COLUMN IF NOT EXISTS traveler_verified BOOLEAN DEFAULT FALSE;
 ALTER TABLE IF EXISTS users ADD COLUMN IF NOT EXISTS traveler_verification_status VARCHAR(255) DEFAULT 'NOT_SUBMITTED';
+ALTER TABLE IF EXISTS users ADD COLUMN IF NOT EXISTS google_id VARCHAR(255);
+ALTER TABLE IF EXISTS users ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(255) DEFAULT 'LOCAL';
+ALTER TABLE IF EXISTS parcels ADD COLUMN IF NOT EXISTS payment_status VARCHAR(255) DEFAULT 'UNPAID';

@@ -13,4 +13,5 @@ public interface DeliveryRepository extends JpaRepository<Delivery, Long> {
     Optional<Delivery> findByDeliveryId(String deliveryId);
     Optional<Delivery> findByParcelParcelId(String parcelId);
     List<Delivery> findByTraveler(User traveler);
+    List<Delivery> findByParcelSenderOrderByCreatedAtDesc(User sender);
 }

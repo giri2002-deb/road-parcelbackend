@@ -16,6 +16,12 @@ public class DeliveryResponse {
     private String routeId;
     private String applicationId;
     private String status;
+    private String paymentId;
+    private String paymentStatus;
+    private Boolean senderPaid;
+    private Boolean travelerPaid;
+    private String payoutStatus;
+    private Double amount;
     private String pickupTime;
     private String startTime;
     private String completedTime;

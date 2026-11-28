@@ -78,6 +78,13 @@ public class User {
     @Column(name = "role_id")
     private Long roleId;
 
+    @Column(name = "google_id")
+    private String googleId;
+
+    @Builder.Default
+    @Column(name = "auth_provider")
+    private String authProvider = "LOCAL";
+
     @Builder.Default
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
     private Set<UserRole> userRoles = new HashSet<>();

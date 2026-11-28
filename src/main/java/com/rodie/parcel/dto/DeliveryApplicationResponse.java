@@ -14,8 +14,14 @@ public class DeliveryApplicationResponse {
     private Long travelerId;
     private String travelerName;
     private String travelerPhoto;
+    private Boolean travelerVerified;
+    private String travelerVerificationStatus;
     private Double rating;
+    private Integer totalReviews;
     private Integer completedDeliveries;
+    private String vehicleType;
+    private Double routeDistanceKm;
+    private String parcelPrice;
     private String routeFrom;
     private String routeTo;
     private String travelDate;

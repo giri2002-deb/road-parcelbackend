@@ -69,9 +69,6 @@ public class Parcel {
     @Column(name = "verification_status")
     private String verificationStatus = "APPROVED";
 
-    @Column(name = "pickup_otp")
-    private String pickupOtp;
-
     @Column(name = "delivery_otp")
     private String deliveryOtp;
 
@@ -80,6 +77,10 @@ public class Parcel {
 
     @Column(name = "price")
     private String priceAmount;
+
+    @Builder.Default
+    @Column(name = "payment_status")
+    private String paymentStatus = "UNPAID"; // UNPAID, PENDING, ESCROWED, DISBURSED, REFUNDED
 
     @Column(name = "title")
     private String title;

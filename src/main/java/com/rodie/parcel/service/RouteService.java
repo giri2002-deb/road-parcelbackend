@@ -52,7 +52,15 @@ public class RouteService {
         if (!hasTravelerRole) {
             Role travelerRole = roleRepository.findByName("TRAVELER")
                     .orElseGet(() -> roleRepository.save(Role.builder().name("TRAVELER").build()));
-            traveler.getRoles().add(travelerRole);
+            traveler.getUserRoles().add(com.rodie.parcel.entity.UserRole.builder()
+                    .user(traveler)
+                    .role(travelerRole)
+                    .status("APPROVED")
+                    .approvedAt(java.time.LocalDateTime.now())
+                    .build());
+            if (traveler.getRoleId() == null) {
+                traveler.setRoleId(travelerRole.getId() != null ? travelerRole.getId() : 2L);
+            }
             userRepository.save(traveler);
             log.info("Assigned TRAVELER role to user {}", traveler.getEmail());
         }

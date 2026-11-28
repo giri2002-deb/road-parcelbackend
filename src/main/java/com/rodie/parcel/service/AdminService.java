@@ -7,10 +7,12 @@ import com.rodie.parcel.dto.RegionRequest;
 import com.rodie.parcel.dto.UserProfileResponse;
 import com.rodie.parcel.dto.VerificationResponse;
 import com.rodie.parcel.entity.Agency;
+import com.rodie.parcel.entity.Payment;
 import com.rodie.parcel.entity.Region;
 import com.rodie.parcel.entity.User;
 import com.rodie.parcel.repo.AgencyRepository;
 import com.rodie.parcel.repo.ParcelRepository;
+import com.rodie.parcel.repo.PaymentRepository;
 import com.rodie.parcel.repo.RegionRepository;
 import com.rodie.parcel.repo.UserRepository;
 import com.rodie.parcel.service.userservices.UserService;
@@ -37,38 +39,59 @@ public class AdminService {
     private final com.rodie.parcel.repo.RoleRepository roleRepository;
     private final com.rodie.parcel.repo.DeliveryApplicationRepository deliveryApplicationRepository;
     private final com.rodie.parcel.repo.DeliveryRepository deliveryRepository;
+    private final PaymentRepository paymentRepository;
+    private final PaymentService paymentService;
+    private final ReviewService reviewService;
     private final VerificationService verificationService;
     private final NotificationService notificationService;
 
-        @Transactional(readOnly = true)
-        public Map<String, Object> getStats() {
+    @Transactional(readOnly = true)
+    public Map<String, Object> getStats() {
         List<User> users = userRepository.findAll();
         List<com.rodie.parcel.entity.Parcel> parcels = parcelRepository.findAll();
         List<com.rodie.parcel.entity.Delivery> deliveries = deliveryRepository.findAll();
+        List<Payment> payments = paymentRepository.findAll();
 
         long travelers = users.stream()
-            .filter(user -> user.getRoles().stream().anyMatch(role -> "TRAVELER".equalsIgnoreCase(role.getName())))
-            .count();
+                .filter(user -> user.getRoles().stream().anyMatch(role -> "TRAVELER".equalsIgnoreCase(role.getName())))
+                .count();
         long completed = parcels.stream()
-            .filter(parcel -> "COMPLETED".equalsIgnoreCase(parcel.getStatus()))
-            .count();
+                .filter(parcel -> "COMPLETED".equalsIgnoreCase(parcel.getStatus()))
+                .count();
         long activeDeliveries = deliveries.stream()
-            .filter(delivery -> !"COMPLETED".equalsIgnoreCase(delivery.getStatus())
-                && !"CANCELLED".equalsIgnoreCase(delivery.getStatus()))
-            .count();
+                .filter(delivery -> !"COMPLETED".equalsIgnoreCase(delivery.getStatus())
+                        && !"CANCELLED".equalsIgnoreCase(delivery.getStatus()))
+                .count();
         long pendingApps = travelerApplicationRepository.findByStatus("PENDING").size();
 
+        double totalRevenue = payments.stream()
+                .filter(p -> Boolean.TRUE.equals(p.getSenderPaid())
+                        || "ESCROWED".equalsIgnoreCase(p.getStatus())
+                        || "DISBURSED".equalsIgnoreCase(p.getStatus()))
+                .mapToDouble(p -> p.getAmount() != null ? p.getAmount() : 0.0)
+                .sum();
+        double disbursedAmount = payments.stream()
+                .filter(p -> Boolean.TRUE.equals(p.getTravelerPaid()) || "DISBURSED".equalsIgnoreCase(p.getStatus()))
+                .mapToDouble(p -> p.getTravelerAmount() != null ? p.getTravelerAmount() : 0.0)
+                .sum();
+        double escrowedAmount = payments.stream()
+                .filter(p -> "ESCROWED".equalsIgnoreCase(p.getStatus()))
+                .mapToDouble(p -> p.getAmount() != null ? p.getAmount() : 0.0)
+                .sum();
+
         return Map.of(
-            "totalUsers", users.size(),
-            "travelers", travelers,
-            "senders", users.size() - travelers,
-            "totalOrders", parcels.size(),
-            "completed", completed,
-            "activeDeliveries", activeDeliveries,
-            "revenue", 0,
-            "pendingApps", pendingApps
+                "totalUsers", users.size(),
+                "travelers", travelers,
+                "senders", users.size() - travelers,
+                "totalOrders", parcels.size(),
+                "completed", completed,
+                "activeDeliveries", activeDeliveries,
+                "revenue", totalRevenue,
+                "disbursedAmount", disbursedAmount,
+                "escrowedAmount", escrowedAmount,
+                "pendingApps", pendingApps
         );
-        }
+    }
 
     @Transactional(readOnly = true)
     public org.springframework.data.domain.Page<com.rodie.parcel.dto.AdminUserResponse> getAllUsers(org.springframework.data.domain.Pageable pageable) {
@@ -283,16 +306,6 @@ public class AdminService {
         return verificationService.mapToResponse(app);
     }
 
-    @Transactional
-    public VerificationResponse approveTravelerApplication(Long id) {
-        return approveVerification(id, null, null);
-    }
-
-    @Transactional
-    public VerificationResponse rejectTravelerApplication(Long id, String reason) {
-        return rejectVerification(id, null, new AdminVerificationActionRequest(reason, null));
-    }
-
     @Transactional(readOnly = true)
     public org.springframework.data.domain.Page<com.rodie.parcel.entity.TravelerDocument> getPendingDocuments(org.springframework.data.domain.Pageable pageable) {
         return travelerDocumentRepository.findByVerificationStatus("PENDING", pageable);
@@ -319,16 +332,17 @@ public class AdminService {
         User user = userRepository.findById(userId).orElseThrow();
         com.rodie.parcel.entity.Role role = roleRepository.findByName(roleName).orElseThrow();
 
-        // If explicitly assigning a primary role, reject the other mutually exclusive role
         if ("APPROVED".equalsIgnoreCase(status)) {
             if ("SENDER".equalsIgnoreCase(roleName)) {
                 user.getUserRoles().stream()
-                    .filter(ur -> "TRAVELER".equalsIgnoreCase(ur.getRole().getName()))
-                    .forEach(ur -> ur.setStatus("REJECTED"));
+                        .filter(ur -> "TRAVELER".equalsIgnoreCase(ur.getRole().getName()))
+                        .forEach(ur -> ur.setStatus("REJECTED"));
+                user.setRoleId(role.getId() != null ? role.getId() : 1L);
             } else if ("TRAVELER".equalsIgnoreCase(roleName)) {
                 user.getUserRoles().stream()
-                    .filter(ur -> "SENDER".equalsIgnoreCase(ur.getRole().getName()) || "USER".equalsIgnoreCase(ur.getRole().getName()))
-                    .forEach(ur -> ur.setStatus("REJECTED"));
+                        .filter(ur -> "SENDER".equalsIgnoreCase(ur.getRole().getName()) || "USER".equalsIgnoreCase(ur.getRole().getName()))
+                        .forEach(ur -> ur.setStatus("REJECTED"));
+                user.setRoleId(role.getId() != null ? role.getId() : 2L);
             }
         }
 
@@ -359,21 +373,33 @@ public class AdminService {
     @Transactional(readOnly = true)
     public org.springframework.data.domain.Page<com.rodie.parcel.dto.DeliveryApplicationResponse> getDeliveryApplications(org.springframework.data.domain.Pageable pageable) {
         return deliveryApplicationRepository.findAll(pageable)
-                .map(app -> com.rodie.parcel.dto.DeliveryApplicationResponse.builder()
-                        .applicationId(app.getApplicationId())
-                        .parcelId(app.getParcel().getParcelId())
-                        .routeId(app.getRoute().getRouteId())
-                        .travelerId(app.getTraveler().getId())
-                        .travelerName(app.getTraveler().getDisplayName())
-                        .travelerPhoto(app.getTraveler().getPhotoURL())
-                        .rating(5.0)
-                        .completedDeliveries(0) // Can fetch actual if needed
-                        .routeFrom(app.getRoute().getFromRegion())
-                        .routeTo(app.getRoute().getToRegion())
-                        .travelDate(app.getRoute().getTravelDate().toString())
-                        .status(app.getStatus())
-                        .appliedAt(app.getAppliedAt() != null ? app.getAppliedAt().toString() : "")
-                        .build());
+                .map(app -> {
+                    User traveler = app.getTraveler();
+                    int completedCount = (int) deliveryRepository.findByTraveler(traveler).stream()
+                            .filter(d -> "COMPLETED".equals(d.getStatus()))
+                            .count();
+                    return com.rodie.parcel.dto.DeliveryApplicationResponse.builder()
+                            .applicationId(app.getApplicationId())
+                            .parcelId(app.getParcel().getParcelId())
+                            .routeId(app.getRoute().getRouteId())
+                            .travelerId(traveler.getId())
+                            .travelerName(traveler.getDisplayName())
+                            .travelerPhoto(traveler.getPhotoURL())
+                            .travelerVerified(verificationService.isTravelerVerified(traveler))
+                            .travelerVerificationStatus(traveler.getTravelerVerificationStatus())
+                            .rating(reviewService.getAverageRating(traveler.getId()))
+                            .totalReviews(reviewService.getReviewCount(traveler.getId()))
+                            .completedDeliveries(completedCount)
+                            .vehicleType(app.getRoute().getVehicleType())
+                            .routeDistanceKm(app.getRoute().getRouteDistanceKm())
+                            .parcelPrice(app.getParcel().getPriceAmount())
+                            .routeFrom(app.getRoute().getFromRegion())
+                            .routeTo(app.getRoute().getToRegion())
+                            .travelDate(app.getRoute().getTravelDate().toString())
+                            .status(app.getStatus())
+                            .appliedAt(app.getAppliedAt() != null ? app.getAppliedAt().toString() : "")
+                            .build();
+                });
     }
 
     @Transactional(readOnly = true)
@@ -383,18 +409,6 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public org.springframework.data.domain.Page<com.rodie.parcel.dto.PaymentResponse> getPayments(org.springframework.data.domain.Pageable pageable) {
-        return parcelRepository.findAll(pageable).map(parcel -> {
-            com.rodie.parcel.entity.Delivery delivery = deliveryRepository.findByParcelParcelId(parcel.getParcelId()).orElse(null);
-            return com.rodie.parcel.dto.PaymentResponse.builder()
-                    .id("TXN_" + parcel.getId())
-                    .parcelId(parcel.getParcelId())
-                    .senderName(parcel.getSender() != null ? parcel.getSender().getDisplayName() : "Unknown")
-                    .travelerName(delivery != null && delivery.getTraveler() != null ? delivery.getTraveler().getDisplayName() : null)
-                    .amount(parcel.getWeight() * 100) // Dummy calculation for amount
-                    .method("UPI")
-                    .status("COMPLETED".equals(parcel.getStatus()) ? "DISBURSED" : "ESCROWED")
-                    .createdAt(parcel.getCreatedAt().toString())
-                    .build();
-        });
+        return paymentRepository.findAll(pageable).map(paymentService::mapToResponse);
     }
 }

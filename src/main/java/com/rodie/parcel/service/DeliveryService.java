@@ -6,18 +6,22 @@ import com.rodie.parcel.dto.VerifyOtpRequest;
 import com.rodie.parcel.entity.Delivery;
 import com.rodie.parcel.entity.Otp;
 import com.rodie.parcel.entity.Parcel;
+import com.rodie.parcel.entity.Payment;
 import com.rodie.parcel.entity.User;
 import com.rodie.parcel.repo.DeliveryRepository;
 import com.rodie.parcel.repo.OtpRepository;
 import com.rodie.parcel.repo.ParcelRepository;
+import com.rodie.parcel.repo.PaymentRepository;
 import com.rodie.parcel.repo.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.Random;
 import java.util.stream.Collectors;
 
@@ -30,21 +34,35 @@ public class DeliveryService {
     private final ParcelRepository parcelRepository;
     private final UserRepository userRepository;
     private final OtpRepository otpRepository;
+    private final PaymentRepository paymentRepository;
+    private final PaymentService paymentService;
     private final TrackingService trackingService;
     private final NotificationService notificationService;
     private final Random random = new Random();
 
     @Transactional
     public DeliveryResponse pickupParcel(String deliveryId, String username) {
-        User traveler = userRepository.findByEmail(username)
-                .orElseGet(() -> userRepository.findByMobile(username)
-                .orElseThrow(() -> new IllegalArgumentException("Traveler not found")));
+        User traveler = resolveUser(username);
 
         Delivery delivery = deliveryRepository.findByDeliveryId(deliveryId)
                 .orElseThrow(() -> new IllegalArgumentException("Delivery not found"));
 
         if (!delivery.getTraveler().getId().equals(traveler.getId())) {
-            throw new org.springframework.security.access.AccessDeniedException("Only assigned traveler can pickup");
+            throw new AccessDeniedException("Only assigned traveler can pickup");
+        }
+
+        if ("PAYMENT_PENDING".equals(delivery.getStatus())) {
+            throw new IllegalArgumentException("Sender payment is pending. Parcel pickup is allowed only after sender completes payment.");
+        }
+
+        Optional<Payment> paymentOpt = paymentRepository.findByParcelParcelId(delivery.getParcel().getParcelId());
+        if (paymentOpt.isPresent()) {
+            Payment payment = paymentOpt.get();
+            if (!Boolean.TRUE.equals(payment.getSenderPaid())
+                    && !"ESCROWED".equalsIgnoreCase(payment.getStatus())
+                    && !"DISBURSED".equalsIgnoreCase(payment.getStatus())) {
+                throw new IllegalArgumentException("Sender payment is pending. Parcel pickup is allowed only after payment.");
+            }
         }
 
         if (!"ASSIGNED".equals(delivery.getStatus())) {
@@ -60,7 +78,7 @@ public class DeliveryService {
         parcelRepository.save(parcel);
 
         trackingService.logEvent(parcel, delivery, "PICKED_UP", "Parcel picked up by traveler " + traveler.getDisplayName());
-        
+
         notificationService.sendNotification(
                 parcel.getSender().getId(),
                 "Parcel Picked Up",
@@ -73,15 +91,13 @@ public class DeliveryService {
 
     @Transactional
     public DeliveryResponse startDelivery(String deliveryId, String username) {
-        User traveler = userRepository.findByEmail(username)
-                .orElseGet(() -> userRepository.findByMobile(username)
-                .orElseThrow(() -> new IllegalArgumentException("Traveler not found")));
+        User traveler = resolveUser(username);
 
         Delivery delivery = deliveryRepository.findByDeliveryId(deliveryId)
                 .orElseThrow(() -> new IllegalArgumentException("Delivery not found"));
 
         if (!delivery.getTraveler().getId().equals(traveler.getId())) {
-            throw new org.springframework.security.access.AccessDeniedException("Only assigned traveler can start delivery");
+            throw new AccessDeniedException("Only assigned traveler can start delivery");
         }
 
         if (!"PICKED_UP".equals(delivery.getStatus())) {
@@ -109,24 +125,28 @@ public class DeliveryService {
     }
 
     @Transactional
-    public void sendOtp(String deliveryId, String username) {
-        User traveler = userRepository.findByEmail(username)
-                .orElseGet(() -> userRepository.findByMobile(username)
-                .orElseThrow(() -> new IllegalArgumentException("Traveler not found")));
+    public String sendOtp(String deliveryId, String username) {
+        User traveler = resolveUser(username);
 
         Delivery delivery = deliveryRepository.findByDeliveryId(deliveryId)
                 .orElseThrow(() -> new IllegalArgumentException("Delivery not found"));
 
         if (!delivery.getTraveler().getId().equals(traveler.getId())) {
-            throw new org.springframework.security.access.AccessDeniedException("Only assigned traveler can trigger OTP send");
+            throw new AccessDeniedException("Only assigned traveler can trigger OTP send");
+        }
+
+        if ("PAYMENT_PENDING".equals(delivery.getStatus()) || "ASSIGNED".equals(delivery.getStatus())) {
+            throw new IllegalArgumentException("Parcel must be picked up before sending delivery OTP");
+        }
+        if ("COMPLETED".equals(delivery.getStatus())) {
+            throw new IllegalArgumentException("Delivery is already completed");
         }
 
         String otpCode = String.format("%06d", 100000 + random.nextInt(900000));
         LocalDateTime expiry = LocalDateTime.now().plusMinutes(15);
 
         Parcel parcel = delivery.getParcel();
-        
-        // Save OTP
+
         otpRepository.deleteByEmailOrMobile(parcel.getReceiverMobile());
         otpRepository.save(Otp.builder()
                 .emailOrMobile(parcel.getReceiverMobile())
@@ -135,15 +155,13 @@ public class DeliveryService {
                 .expiresAt(expiry)
                 .build());
 
-        // Save in parcel for tracking/verification reference
         parcel.setDeliveryOtp(otpCode);
         parcelRepository.save(parcel);
 
-        log.info("[SMS SERVICE] Sending Delivery Complete OTP {} to receiver: {} for parcel {}", 
+        log.info("[SMS SERVICE] Sending Delivery Complete OTP {} to receiver: {} for parcel {}",
                 otpCode, parcel.getReceiverMobile(), parcel.getParcelId());
         System.out.println("[SMS SERVICE] Delivery OTP for receiver mobile " + parcel.getReceiverMobile() + " is: " + otpCode);
 
-        // Track and notify
         trackingService.logEvent(parcel, delivery, "OTP_SENT", "Delivery completion OTP sent to receiver mobile");
 
         notificationService.sendNotification(
@@ -152,6 +170,8 @@ public class DeliveryService {
                 "Delivery completion verification OTP was sent to receiver " + parcel.getReceiverName(),
                 "OTP_SENT"
         );
+
+        return otpCode;
     }
 
     @Transactional
@@ -160,6 +180,20 @@ public class DeliveryService {
                 .orElseThrow(() -> new IllegalArgumentException("Delivery not found"));
 
         Parcel parcel = delivery.getParcel();
+
+        if (username != null && !username.isBlank()) {
+            User caller = resolveUser(username);
+            boolean isTraveler = delivery.getTraveler() != null && delivery.getTraveler().getId().equals(caller.getId());
+            boolean isReceiver = caller.getMobile() != null && parcel != null
+                    && caller.getMobile().equals(parcel.getReceiverMobile());
+            if (!isTraveler && !isReceiver) {
+                throw new AccessDeniedException("Only the assigned traveler or receiver can verify delivery OTP");
+            }
+        }
+
+        if (!"PICKED_UP".equals(delivery.getStatus()) && !"IN_TRANSIT".equals(delivery.getStatus())) {
+            throw new IllegalArgumentException("Delivery must be PICKED_UP or IN_TRANSIT to verify OTP");
+        }
 
         Otp otpRecord = otpRepository.findFirstByEmailOrMobileAndOtpTypeOrderByCreatedAtDesc(parcel.getReceiverMobile(), "DELIVERY_OTP")
                 .orElseThrow(() -> new IllegalArgumentException("No OTP requested for this receiver mobile"));
@@ -194,15 +228,13 @@ public class DeliveryService {
 
     @Transactional
     public DeliveryResponse completeDelivery(String deliveryId, String username) {
-        User traveler = userRepository.findByEmail(username)
-                .orElseGet(() -> userRepository.findByMobile(username)
-                .orElseThrow(() -> new IllegalArgumentException("Traveler not found")));
+        User traveler = resolveUser(username);
 
         Delivery delivery = deliveryRepository.findByDeliveryId(deliveryId)
                 .orElseThrow(() -> new IllegalArgumentException("Delivery not found"));
 
         if (!delivery.getTraveler().getId().equals(traveler.getId())) {
-            throw new org.springframework.security.access.AccessDeniedException("Only assigned traveler can complete delivery");
+            throw new AccessDeniedException("Only assigned traveler can complete delivery");
         }
 
         if (!"OTP_VERIFIED".equals(delivery.getStatus())) {
@@ -217,10 +249,11 @@ public class DeliveryService {
         parcel.setStatus("COMPLETED");
         parcelRepository.save(parcel);
 
-        // Complete the active route status if they want, but route remains active for other parcels
-        // We log events and notifications
         trackingService.logEvent(parcel, delivery, "DELIVERED", "Parcel successfully delivered to " + parcel.getReceiverName());
         trackingService.logEvent(parcel, delivery, "COMPLETED", "Delivery completed successfully");
+
+        // Automatically release escrow payment to traveler on completion
+        paymentService.disburseToTraveler(parcel.getParcelId());
 
         notificationService.sendNotification(
                 parcel.getSender().getId(),
@@ -241,9 +274,7 @@ public class DeliveryService {
 
     @Transactional(readOnly = true)
     public List<DeliveryResponse> getMyDeliveries(String username) {
-        User traveler = userRepository.findByEmail(username)
-                .orElseGet(() -> userRepository.findByMobile(username)
-                .orElseThrow(() -> new IllegalArgumentException("Traveler not found")));
+        User traveler = resolveUser(username);
 
         return deliveryRepository.findByTraveler(traveler).stream()
                 .map(this::mapToResponse)
@@ -251,13 +282,33 @@ public class DeliveryService {
     }
 
     @Transactional(readOnly = true)
+    public List<DeliveryResponse> getSenderDeliveries(String username) {
+        User sender = resolveUser(username);
+        return deliveryRepository.findByParcelSenderOrderByCreatedAtDesc(sender).stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public DeliveryResponse getDeliveryByParcelId(String parcelId, String username) {
+        Delivery delivery = deliveryRepository.findByParcelParcelId(parcelId)
+                .orElseThrow(() -> new IllegalArgumentException("Delivery not found for parcel: " + parcelId));
+        assertCanViewDelivery(delivery, username);
+        return mapToResponse(delivery);
+    }
+
+    @Transactional(readOnly = true)
     public DeliveryResponse getDeliveryById(String deliveryId, String username) {
         Delivery delivery = deliveryRepository.findByDeliveryId(deliveryId)
                 .orElseThrow(() -> new IllegalArgumentException("Delivery not found"));
+        assertCanViewDelivery(delivery, username);
         return mapToResponse(delivery);
     }
 
     public DeliveryResponse mapToResponse(Delivery d) {
+        Optional<Payment> paymentOpt = paymentRepository.findByParcelParcelId(d.getParcel().getParcelId());
+        Payment payment = paymentOpt.orElse(null);
+
         return DeliveryResponse.builder()
                 .deliveryId(d.getDeliveryId())
                 .parcelId(d.getParcel().getParcelId())
@@ -267,6 +318,12 @@ public class DeliveryService {
                 .routeId(d.getRoute().getRouteId())
                 .applicationId(d.getApplication().getApplicationId())
                 .status(d.getStatus())
+                .paymentId(payment != null ? payment.getPaymentId() : null)
+                .paymentStatus(payment != null ? payment.getStatus() : d.getParcel().getPaymentStatus())
+                .senderPaid(payment != null && Boolean.TRUE.equals(payment.getSenderPaid()))
+                .travelerPaid(payment != null && Boolean.TRUE.equals(payment.getTravelerPaid()))
+                .payoutStatus(payment != null ? payment.getPayoutStatus() : "NOT_PAID")
+                .amount(payment != null ? payment.getAmount() : null)
                 .pickupTime(d.getPickupTime() != null ? d.getPickupTime().toString() : null)
                 .startTime(d.getStartTime() != null ? d.getStartTime().toString() : null)
                 .completedTime(d.getCompletedTime() != null ? d.getCompletedTime().toString() : null)
@@ -282,8 +339,33 @@ public class DeliveryService {
                         .receiverMobile(d.getParcel().getReceiverMobile())
                         .deliveryDate(d.getParcel().getDeliveryDate().toString())
                         .status(d.getParcel().getStatus())
+                        .price(d.getParcel().getPriceAmount())
+                        .deliveryOtp(d.getParcel().getDeliveryOtp())
+                        .paymentStatus(d.getParcel().getPaymentStatus())
                         .senderId("USR" + d.getParcel().getSender().getId())
                         .build())
                 .build();
+    }
+
+    private void assertCanViewDelivery(Delivery delivery, String username) {
+        if (username == null || username.isBlank()) {
+            return;
+        }
+        User caller = resolveUser(username);
+        boolean isTraveler = delivery.getTraveler() != null && delivery.getTraveler().getId().equals(caller.getId());
+        boolean isSender = delivery.getParcel() != null && delivery.getParcel().getSender() != null
+                && delivery.getParcel().getSender().getId().equals(caller.getId());
+        boolean isReceiver = caller.getMobile() != null && delivery.getParcel() != null
+                && caller.getMobile().equals(delivery.getParcel().getReceiverMobile());
+        boolean isAdmin = caller.getRoleId() != null && (caller.getRoleId() == 3L || caller.getRoleId() == 4L);
+        if (!isTraveler && !isSender && !isReceiver && !isAdmin) {
+            throw new AccessDeniedException("You are not authorized to view this delivery");
+        }
+    }
+
+    private User resolveUser(String username) {
+        return userRepository.findByEmail(username)
+                .orElseGet(() -> userRepository.findByMobile(username)
+                        .orElseThrow(() -> new IllegalArgumentException("User not found")));
     }
 }

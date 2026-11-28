@@ -36,7 +36,6 @@ public class ParcelResponse {
     private Long receiverRoleId;
 
     // Delivery info
-    private String pickupOtp;
     private String deliveryOtp;
     private AssignedTraveler assignedTraveler;
 
@@ -53,6 +52,14 @@ public class ParcelResponse {
     private String senderMobile;
     private Boolean canApply;
     private Boolean alreadyApplied;
+    private String paymentStatus;
+    private Boolean senderPaid;
+    private Boolean travelerPaid;
+    private String paymentId;
+    private String payoutStatus;
+    private Boolean ratingSubmitted;
+    private Integer myRating;
+    private Integer applicationCount;
     private List<TrackingResponse.TrackingEventDetail> trackingEvents;
 
     @Getter

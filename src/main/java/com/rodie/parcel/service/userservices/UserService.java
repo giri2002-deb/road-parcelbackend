@@ -154,6 +154,7 @@ public class UserService {
                 .approvedAt(java.time.LocalDateTime.now())
                 .build());
         }
+        user.setRoleId(senderRole.getId() != null ? senderRole.getId() : 1L);
         userRepository.save(user);
 
         UserResponse response = mapToUserResponse(user);
@@ -182,6 +183,7 @@ public class UserService {
                 .approvedAt(java.time.LocalDateTime.now())
                 .build());
         }
+        user.setRoleId(travelerRole.getId() != null ? travelerRole.getId() : 2L);
         userRepository.save(user);
 
         UserResponse response = mapToUserResponse(user);
@@ -197,6 +199,14 @@ public class UserService {
 
         if (user.getUserRoles() != null) {
             user.getUserRoles().removeIf(ur -> "TRAVELER".equals(ur.getRole().getName()));
+            if (Long.valueOf(2L).equals(user.getRoleId())) {
+                Long fallbackRoleId = user.getUserRoles().stream()
+                        .filter(ur -> ur.getRole() != null)
+                        .map(ur -> ur.getRole().getId())
+                        .findFirst()
+                        .orElse(null);
+                user.setRoleId(fallbackRoleId);
+            }
             userRepository.save(user);
         }
 
@@ -247,10 +257,10 @@ public class UserService {
                 .collect(Collectors.toList());
 
         // Calculate average rating
-        double ratingAvg = 5.0;
+        double ratingAvg = 0.0;
         if (!reviews.isEmpty()) {
             double total = reviews.stream().mapToDouble(UserProfileResponse.ReviewDetail::getRating).sum();
-            ratingAvg = total / reviews.size();
+            ratingAvg = Math.round((total / reviews.size()) * 100.0) / 100.0;
         }
 
         return UserProfileResponse.builder()
@@ -266,6 +276,14 @@ public class UserService {
     }
 
     private UserResponse mapToUserResponse(User user) {
+        Long resolvedRoleId = user.getRoleId();
+        if (resolvedRoleId == null && user.getUserRoles() != null && !user.getUserRoles().isEmpty()) {
+            resolvedRoleId = user.getUserRoles().stream()
+                    .filter(ur -> ur.getRole() != null)
+                    .map(ur -> ur.getRole().getId())
+                    .findFirst()
+                    .orElse(null);
+        }
         return UserResponse.builder()
                 .id(user.getId())
                 .username(user.getUsername())
@@ -274,6 +292,9 @@ public class UserService {
                 .mobile(user.getMobile())
                 .photoURL(user.getPhotoURL())
                 .baseLocation(user.getBaseLocation())
+                .roleId(resolvedRoleId)
+                .authProvider(user.getAuthProvider())
+                .googleConnected(user.getGoogleId() != null && !user.getGoogleId().isBlank())
                 .emailVerifiedStatus(user.getEmailVerifiedStatus())
                 .mobileVerifiedStatus(user.getMobileVerifiedStatus())
                 .travelerVerified(Boolean.TRUE.equals(user.getTravelerVerified()))

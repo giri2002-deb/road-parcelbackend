@@ -3,10 +3,14 @@ package com.rodie.parcel.controller;
 import com.rodie.parcel.dto.ApiResponse;
 import com.rodie.parcel.dto.CreateParcelRequest;
 import com.rodie.parcel.dto.ParcelResponse;
+import com.rodie.parcel.dto.ReviewRequest;
+import com.rodie.parcel.dto.ReviewResponse;
 import com.rodie.parcel.dto.RouteMatchedParcelResponse;
 import com.rodie.parcel.dto.RouteParcelSearchRequest;
 import com.rodie.parcel.dto.RouteParcelSearchResponse;
+import com.rodie.parcel.dto.UpdateReceiverRequest;
 import com.rodie.parcel.service.ParcelService;
+import com.rodie.parcel.service.ReviewService;
 import com.rodie.parcel.service.RouteMatchingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -31,6 +35,7 @@ public class ParcelController {
 
     private final ParcelService parcelService;
     private final RouteMatchingService routeMatchingService;
+    private final ReviewService reviewService;
 
     @PostMapping
     @Operation(summary = "Create a new parcel", description = "Allows a sender to register a package in the CREATED status.")
@@ -217,6 +222,44 @@ public class ParcelController {
     @Operation(summary = "Get parcel details", description = "Retrieves complete details of a specific parcel.")
     public ResponseEntity<ParcelResponse> getParcelDetails(@PathVariable String parcelId) {
         return ResponseEntity.ok(parcelService.getParcelDetails(parcelId));
+    }
+
+    @PostMapping({"/{parcelId}/rating", "/{parcelId}/rate-traveler"})
+    @Operation(summary = "Rate traveler for a parcel", description = "Allows the parcel sender to rate the assigned traveler after delivery completion.")
+    @PreAuthorize("hasAnyRole('1', 'SENDER')")
+    public ResponseEntity<ReviewResponse> rateTraveler(
+            @PathVariable String parcelId,
+            @Valid @RequestBody ReviewRequest request,
+            @AuthenticationPrincipal UserDetails principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(reviewService.rateTravelerForParcel(parcelId, request, principal.getUsername()));
+    }
+
+    @GetMapping("/{parcelId}/rating")
+    @Operation(summary = "Get traveler rating for a parcel", description = "Retrieves the traveler rating submitted for a specific parcel.")
+    public ResponseEntity<ReviewResponse> getParcelRating(
+            @PathVariable String parcelId,
+            @AuthenticationPrincipal UserDetails principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(reviewService.getParcelRating(parcelId, principal.getUsername()));
+    }
+
+    @PutMapping("/{parcelId}/receiver")
+    @Operation(summary = "Update parcel receiver details", description = "Allows the parcel sender or assigned traveler to update the receiver's mobile number or name before OTP verification.")
+    @PreAuthorize("hasAnyRole('1', 'SENDER', '2', 'TRAVELER')")
+    public ResponseEntity<ParcelResponse> updateReceiver(
+            @PathVariable String parcelId,
+            @Valid @RequestBody UpdateReceiverRequest request,
+            @AuthenticationPrincipal UserDetails principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(parcelService.updateReceiverDetails(parcelId, request, principal.getUsername()));
     }
 
     @PutMapping("/{parcelId}/cancel")

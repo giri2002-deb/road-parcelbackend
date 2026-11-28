@@ -63,7 +63,7 @@ public class DeliveryApplicationController {
     }
 
     @PutMapping("/delivery-applications/{applicationId}/accept")
-    @Operation(summary = "Sender accepts traveler application", description = "Allows the parcel owner (sender) to accept a traveler application. This rejects other applications and assigns the delivery.")
+    @Operation(summary = "Sender accepts traveler application", description = "Allows the parcel owner (sender) to accept a traveler application. Rejects other applications and moves parcel to PAYMENT_PENDING for the next step.")
     @PreAuthorize("hasAnyRole('1', 'SENDER')")
     public ResponseEntity<ApiResponse> acceptApplication(
             @PathVariable String applicationId,
@@ -71,11 +71,7 @@ public class DeliveryApplicationController {
         if (principal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        applicationService.acceptApplication(applicationId, principal.getUsername());
-        return ResponseEntity.ok(ApiResponse.builder()
-                .success(true)
-                .message("Traveler accepted and delivery assigned successfully")
-                .build());
+        return ResponseEntity.ok(applicationService.acceptApplication(applicationId, principal.getUsername()));
     }
 
     @PutMapping("/delivery-applications/{applicationId}/reject")

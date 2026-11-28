@@ -3,10 +3,13 @@ package com.rodie.parcel.service;
 import com.rodie.parcel.dto.*;
 import com.rodie.parcel.entity.Parcel;
 import com.rodie.parcel.entity.User;
+import com.rodie.parcel.repo.DeliveryApplicationRepository;
+import com.rodie.parcel.repo.DeliveryRepository;
 import com.rodie.parcel.repo.ParcelRepository;
+import com.rodie.parcel.repo.PaymentRepository;
+import com.rodie.parcel.repo.ReviewRepository;
 import com.rodie.parcel.repo.TrackingEventRepository;
 import com.rodie.parcel.repo.UserRepository;
-import com.rodie.parcel.repo.DeliveryRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,6 +35,11 @@ public class ParcelService {
     private final TrackingEventRepository trackingEventRepository;
     private final NotificationService notificationService;
     private final DeliveryRepository deliveryRepository;
+    private final DeliveryApplicationRepository deliveryApplicationRepository;
+    private final PaymentRepository paymentRepository;
+    private final PaymentService paymentService;
+    private final ReviewRepository reviewRepository;
+    private final ReviewService reviewService;
     private final com.rodie.parcel.repo.RouteRepository routeRepository;
     private final PricingService pricingService;
     private final LocationService locationService;
@@ -100,6 +108,9 @@ public class ParcelService {
             }
         }
 
+        boolean autoPublish = Boolean.TRUE.equals(request.getPublish());
+        String initialStatus = autoPublish ? "AVAILABLE" : "CREATED";
+
         Parcel parcel = Parcel.builder()
                 .parcelId(parcelId)
                 .sender(sender)
@@ -123,25 +134,37 @@ public class ParcelService {
                 .destinationLng(destinationLng)
                 .distance(calculatedDistance)
                 .priceAmount(resolvedPrice)
-                .status("CREATED")
+                .paymentStatus("UNPAID")
+                .status(initialStatus)
                 .build();
 
         parcelRepository.save(parcel);
 
         trackingService.logEvent(parcel, null, "CREATED", "Parcel order created successfully");
+        if (autoPublish) {
+            trackingService.logEvent(parcel, null, "AVAILABLE", "Parcel published and available for travelers");
+        }
 
         notificationService.sendNotification(
                 sender.getId(),
-                "Parcel Created",
-                "Your parcel order " + parcelId + " has been created.",
-                "PARCEL_CREATED"
+                autoPublish ? "Parcel Created & Published" : "Parcel Created",
+                autoPublish
+                        ? "Your parcel order " + parcelId + " is now published and available for travelers."
+                        : "Your parcel order " + parcelId + " has been created.",
+                autoPublish ? "PARCEL_PUBLISHED" : "PARCEL_CREATED"
         );
+
+        java.util.Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+        metadata.put("price", resolvedPrice);
+        metadata.put("distance", calculatedDistance);
+        metadata.put("paymentStatus", "UNPAID");
 
         return ApiResponse.builder()
                 .success(true)
-                .message("Parcel created successfully")
+                .message(autoPublish ? "Parcel created and published successfully" : "Parcel created successfully")
                 .parcelId(parcelId)
-                .status("CREATED")
+                .status(initialStatus)
+                .data(metadata)
                 .build();
     }
 
@@ -194,24 +217,6 @@ public class ParcelService {
         return parcelRepository.findBySender(sender).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
-    public List<ParcelResponse> searchParcels(String fromRegion, String toRegion) {
-        return searchParcels(fromRegion, toRegion, null, null, null, null, null, null, null, 50.0, null);
-    }
-
-    @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
-    public List<ParcelResponse> searchParcels(
-            String from,
-            String to,
-            Double fromLat,
-            Double fromLng,
-            Double toLat,
-            Double toLng,
-            Double radiusKm,
-            String username) {
-        return searchParcels(from, to, fromLat, fromLng, toLat, toLng, null, null, null, radiusKm, username);
     }
 
     @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
@@ -388,11 +393,6 @@ public class ParcelService {
     }
 
     @Transactional(readOnly = true)
-    public List<ParcelResponse> getAvailableParcels() {
-        return getAvailableParcels(null);
-    }
-
-    @Transactional(readOnly = true)
     public List<ParcelResponse> getAvailableParcels(String username) {
         if (username != null) {
             verificationService.assertTravelerVerified(username);
@@ -467,14 +467,83 @@ public class ParcelService {
             throw new org.springframework.security.access.AccessDeniedException("You do not own this parcel");
         }
 
-        if ("COMPLETED".equals(parcel.getStatus()) || "CANCELLED".equals(parcel.getStatus())) {
+        if ("PICKED_UP".equals(parcel.getStatus())
+                || "IN_TRANSIT".equals(parcel.getStatus())
+                || "OTP_VERIFIED".equals(parcel.getStatus())
+                || "COMPLETED".equals(parcel.getStatus())
+                || "CANCELLED".equals(parcel.getStatus())) {
             throw new IllegalArgumentException("Cannot cancel parcel in status: " + parcel.getStatus());
         }
+
+        // Refund any escrowed payment & cancel pending delivery/applications
+        paymentService.refundOnCancel(parcel);
+        deliveryRepository.findByParcelParcelId(parcel.getParcelId()).ifPresent(delivery -> {
+            delivery.setStatus("CANCELLED");
+            deliveryRepository.save(delivery);
+        });
+        deliveryApplicationRepository.findByParcelParcelId(parcel.getParcelId()).forEach(app -> {
+            if ("PENDING".equals(app.getStatus()) || "ACCEPTED".equals(app.getStatus())) {
+                app.setStatus("CANCELLED");
+                deliveryApplicationRepository.save(app);
+            }
+        });
 
         parcel.setStatus("CANCELLED");
         parcelRepository.save(parcel);
 
         trackingService.logEvent(parcel, null, "CANCELLED", "Parcel cancelled by sender");
+    }
+
+    /**
+     * Updates the receiver mobile (and optional receiver name) on a parcel.
+     * Permitted for the parcel sender or the assigned traveler prior to OTP verification.
+     */
+    @Transactional
+    public ParcelResponse updateReceiverDetails(String parcelId, UpdateReceiverRequest request, String username) {
+        User caller = resolveUser(username);
+
+        Parcel parcel = parcelRepository.findByParcelId(parcelId)
+                .orElseThrow(() -> new IllegalArgumentException("Parcel not found"));
+
+        boolean isSender = parcel.getSender() != null && parcel.getSender().getId().equals(caller.getId());
+        boolean isAssignedTraveler = deliveryRepository.findByParcelParcelId(parcel.getParcelId())
+                .map(d -> d.getTraveler() != null && d.getTraveler().getId().equals(caller.getId()))
+                .orElse(false);
+
+        if (!isSender && !isAssignedTraveler) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Only the parcel sender or assigned traveler can update receiver details");
+        }
+
+        if ("OTP_VERIFIED".equals(parcel.getStatus())
+                || "COMPLETED".equals(parcel.getStatus())
+                || "CANCELLED".equals(parcel.getStatus())) {
+            throw new IllegalArgumentException("Cannot update receiver details in status: " + parcel.getStatus());
+        }
+
+        String updatedMobile = request.getReceiverMobile().trim();
+        boolean mobileChanged = !updatedMobile.equals(parcel.getReceiverMobile());
+        parcel.setReceiverMobile(updatedMobile);
+        if (mobileChanged) {
+            // Clear any previously generated OTP tied to the old receiver mobile
+            parcel.setDeliveryOtp(null);
+        }
+
+        if (request.getReceiverName() != null && !request.getReceiverName().isBlank()) {
+            parcel.setReceiverName(request.getReceiverName().trim());
+        }
+
+        parcelRepository.save(parcel);
+        trackingService.logEvent(parcel, null, "RECEIVER_UPDATED",
+                "Receiver details updated to " + parcel.getReceiverName() + " (" + parcel.getReceiverMobile() + ")");
+
+        return mapToResponse(parcel);
+    }
+
+    private User resolveUser(String username) {
+        return userRepository.findByEmail(username)
+                .orElseGet(() -> userRepository.findByMobile(username)
+                        .orElseThrow(() -> new IllegalArgumentException("User not found")));
     }
 
     public ParcelResponse mapToResponse(Parcel p) {
@@ -499,6 +568,16 @@ public class ParcelService {
                         .createdAt(e.getCreatedAt() != null ? e.getCreatedAt().toString() : null)
                         .build())
                 .collect(Collectors.toList());
+
+        com.rodie.parcel.entity.Payment payment = paymentRepository.findByParcelParcelId(p.getParcelId()).orElse(null);
+        com.rodie.parcel.entity.Review review = reviewRepository.findByParcelParcelId(p.getParcelId()).orElse(null);
+        int applicationCount = deliveryApplicationRepository.findByParcelParcelId(p.getParcelId()).size();
+
+        String resolvedPaymentStatus = payment != null
+                ? payment.getStatus()
+                : (p.getPaymentStatus() != null ? p.getPaymentStatus() : "UNPAID");
+        boolean senderPaid = payment != null && Boolean.TRUE.equals(payment.getSenderPaid());
+        boolean travelerPaid = payment != null && Boolean.TRUE.equals(payment.getTravelerPaid());
 
         ParcelResponse response = ParcelResponse.builder()
                 .parcelId(p.getParcelId())
@@ -527,22 +606,30 @@ public class ParcelService {
                 .destinationLng(p.getDestinationLng())
                 .distance(p.getDistance())
                 .price(p.getPriceAmount())
-                .pickupOtp(p.getPickupOtp())
                 .deliveryOtp(p.getDeliveryOtp())
+                .paymentStatus(resolvedPaymentStatus)
+                .senderPaid(senderPaid)
+                .travelerPaid(travelerPaid)
+                .paymentId(payment != null ? payment.getPaymentId() : null)
+                .payoutStatus(payment != null ? payment.getPayoutStatus() : "NOT_PAID")
+                .ratingSubmitted(review != null)
+                .myRating(review != null ? review.getRating() : null)
+                .applicationCount(applicationCount)
                 .trackingEvents(trackingEvents)
                 .build();
 
-        // If parcel is assigned or in transit, fetch delivery info to get assigned traveler
+        // If parcel is assigned, payment pending, or in transit, fetch delivery info to get assigned traveler
         if (!"CREATED".equals(p.getStatus()) && !"AVAILABLE".equals(p.getStatus()) && !"CANCELLED".equals(p.getStatus())) {
             deliveryRepository.findByParcelParcelId(p.getParcelId()).ifPresent(delivery -> {
                 User traveler = delivery.getTraveler();
                 if (traveler != null) {
+                    double avgRating = reviewService.getAverageRating(traveler.getId());
                     response.setAssignedTraveler(ParcelResponse.AssignedTraveler.builder()
                             .id("USR" + traveler.getId())
                             .name(traveler.getDisplayName())
                             .mobile(traveler.getMobile())
                             .profileImage(traveler.getPhotoURL())
-                            .rating(4.8) // Default rating or fetch from TravelerProfile
+                            .rating(avgRating)
                             .build());
                 }
             });

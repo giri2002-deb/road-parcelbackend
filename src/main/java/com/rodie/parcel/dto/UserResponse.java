@@ -19,6 +19,10 @@ public class UserResponse {
     private String photoURL;
     @JsonProperty("base_location")
     private String baseLocation;
+    @JsonProperty("role_id")
+    private Long roleId;
+    private String authProvider;
+    private Boolean googleConnected;
     private String emailVerifiedStatus;
     private String mobileVerifiedStatus;
     private Boolean travelerVerified;

@@ -8,8 +8,10 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class ApplyDeliveryRequest {
+public class UpdateReceiverRequest {
 
-    @NotBlank(message = "Route ID is required")
-    private String routeId;
+    private String receiverName;
+
+    @NotBlank(message = "Receiver mobile is required")
+    private String receiverMobile;
 }
