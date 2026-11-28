@@ -41,6 +41,8 @@ public class CreateParcelRequest {
     @NotBlank(message = "Delivery date is required")
     private String deliveryDate; // "2026-08-28"
 
+    private String pickupDate; // optional "2026-08-27"
+
     private String title;
 
     private String size;

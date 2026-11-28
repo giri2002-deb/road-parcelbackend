@@ -76,6 +76,10 @@ public class DeliveryApplicationService {
             throw new org.springframework.security.access.AccessDeniedException("Route does not belong to you");
         }
 
+        if (route.getStatus() != null && !"ACTIVE".equalsIgnoreCase(route.getStatus())) {
+            throw new IllegalArgumentException("Selected route is not active");
+        }
+
         // Prevent duplicate applications
         if (applicationRepository.findByParcelAndTraveler(parcel, traveler).isPresent()) {
             throw new IllegalArgumentException("You have already applied for this parcel");

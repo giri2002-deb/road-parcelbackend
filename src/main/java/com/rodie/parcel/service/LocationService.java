@@ -10,12 +10,15 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @RequiredArgsConstructor
@@ -23,7 +26,18 @@ import java.util.List;
 public class LocationService {
 
     private final ObjectMapper objectMapper;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = createTimeoutRestTemplate();
+    private final Map<String, List<LocationSearchResponse>> searchCache = new ConcurrentHashMap<>();
+    private final Map<String, LocationSearchResponse> reverseCache = new ConcurrentHashMap<>();
+    private final Object nominatimRateLock = new Object();
+    private long lastNominatimCallMs = 0L;
+
+    private static RestTemplate createTimeoutRestTemplate() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(4000);
+        factory.setReadTimeout(5000);
+        return new RestTemplate(factory);
+    }
 
     @Value("${google.maps.api-key:}")
     private String googleMapsApiKey;
@@ -41,11 +55,21 @@ public class LocationService {
             throw new IllegalArgumentException("Search query is required");
         }
         int safeLimit = Math.max(1, Math.min(limit, 15));
-
-        if (googleMapsApiKey != null && !googleMapsApiKey.isBlank()) {
-            return searchWithGoogleMaps(query.trim(), safeLimit);
+        String trimmed = query.trim();
+        String cacheKey = trimmed.toLowerCase() + "|" + safeLimit;
+        List<LocationSearchResponse> cached = searchCache.get(cacheKey);
+        if (cached != null) {
+            return cached;
         }
-        return searchWithNominatim(query.trim(), safeLimit);
+
+        List<LocationSearchResponse> results = (googleMapsApiKey != null && !googleMapsApiKey.isBlank())
+                ? searchWithGoogleMaps(trimmed, safeLimit)
+                : searchWithNominatim(trimmed, safeLimit);
+
+        if (results != null && !results.isEmpty()) {
+            searchCache.put(cacheKey, results);
+        }
+        return results;
     }
 
     /**
@@ -55,10 +79,18 @@ public class LocationService {
         if (lat == null || lng == null) {
             throw new IllegalArgumentException("Latitude and longitude are required");
         }
-        if (googleMapsApiKey != null && !googleMapsApiKey.isBlank()) {
-            return reverseWithGoogleMaps(lat, lng);
+        String cacheKey = String.format("%.4f,%.4f", lat, lng);
+        LocationSearchResponse cached = reverseCache.get(cacheKey);
+        if (cached != null) {
+            return cached;
         }
-        return reverseWithNominatim(lat, lng);
+        LocationSearchResponse result = (googleMapsApiKey != null && !googleMapsApiKey.isBlank())
+                ? reverseWithGoogleMaps(lat, lng)
+                : reverseWithNominatim(lat, lng);
+        if (result != null) {
+            reverseCache.put(cacheKey, result);
+        }
+        return result;
     }
 
     private List<LocationSearchResponse> searchWithNominatim(String query, int limit) {
@@ -69,8 +101,7 @@ public class LocationService {
                 .queryParam("limit", limit)
                 .toUriString();
 
-        ResponseEntity<String> response = restTemplate.exchange(
-                url, HttpMethod.GET, nominatimEntity(), String.class);
+        ResponseEntity<String> response = executeNominatimGet(url);
 
         List<LocationSearchResponse> results = new ArrayList<>();
         try {
@@ -95,8 +126,7 @@ public class LocationService {
                 .queryParam("addressdetails", 1)
                 .toUriString();
 
-        ResponseEntity<String> response = restTemplate.exchange(
-                url, HttpMethod.GET, nominatimEntity(), String.class);
+        ResponseEntity<String> response = executeNominatimGet(url);
 
         try {
             JsonNode root = objectMapper.readTree(response.getBody());
@@ -155,6 +185,22 @@ public class LocationService {
             log.error("Failed to parse Google Maps reverse response", e);
             throw new IllegalStateException("Failed to reverse geocode coordinates");
         }
+    }
+
+    private ResponseEntity<String> executeNominatimGet(String url) {
+        synchronized (nominatimRateLock) {
+            long now = System.currentTimeMillis();
+            long waitMs = 1050L - (now - lastNominatimCallMs);
+            if (waitMs > 0) {
+                try {
+                    Thread.sleep(waitMs);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            lastNominatimCallMs = System.currentTimeMillis();
+        }
+        return restTemplate.exchange(url, HttpMethod.GET, nominatimEntity(), String.class);
     }
 
     private HttpEntity<Void> nominatimEntity() {

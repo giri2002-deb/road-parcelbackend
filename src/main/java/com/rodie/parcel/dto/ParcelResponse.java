@@ -43,6 +43,16 @@ public class ParcelResponse {
     // Geolocation search distances & tracking timeline list
     private Double pickupDistanceKm;
     private Double deliveryDistanceKm;
+    private Double distanceFromRouteKm;
+    private Double estimatedDetourKm;
+    private Double matchScore;
+    private String matchType;
+    private String pickupDate;
+    private String verificationStatus;
+    private String senderName;
+    private String senderMobile;
+    private Boolean canApply;
+    private Boolean alreadyApplied;
     private List<TrackingResponse.TrackingEventDetail> trackingEvents;
 
     @Getter

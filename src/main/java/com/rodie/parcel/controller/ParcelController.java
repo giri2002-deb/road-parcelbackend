@@ -3,7 +3,11 @@ package com.rodie.parcel.controller;
 import com.rodie.parcel.dto.ApiResponse;
 import com.rodie.parcel.dto.CreateParcelRequest;
 import com.rodie.parcel.dto.ParcelResponse;
+import com.rodie.parcel.dto.RouteMatchedParcelResponse;
+import com.rodie.parcel.dto.RouteParcelSearchRequest;
+import com.rodie.parcel.dto.RouteParcelSearchResponse;
 import com.rodie.parcel.service.ParcelService;
+import com.rodie.parcel.service.RouteMatchingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,6 +30,7 @@ import java.util.List;
 public class ParcelController {
 
     private final ParcelService parcelService;
+    private final RouteMatchingService routeMatchingService;
 
     @PostMapping
     @Operation(summary = "Create a new parcel", description = "Allows a sender to register a package in the CREATED status.")
@@ -65,8 +70,8 @@ public class ParcelController {
 
     @GetMapping({"/search", "/search/geo"})
     @Operation(
-            summary = "Search available parcels nearby pickup and/or delivery locations",
-            description = "Allows an admin-verified traveler to search all available surrounding parcels within radiusKm using pickup ('from'/'fromLat','fromLng'), delivery ('to'/'toLat','toLng'), both, or a single nearby location ('location'/'lat','lng'), returning each parcel with distance info and its tracking event list."
+            summary = "Search available parcels by route corridor or nearby pickup/delivery locations",
+            description = "Allows an admin-verified traveler to search available parcels along a route ('from' and 'to'), nearby a pickup location ('from' only), nearby a delivery location ('to' only), or nearby any single GPS/text location ('location'/'lat','lng')."
     )
     @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
     public ResponseEntity<List<ParcelResponse>> searchParcels(
@@ -79,13 +84,113 @@ public class ParcelController {
             @RequestParam(required = false) String location,
             @RequestParam(required = false) Double lat,
             @RequestParam(required = false) Double lng,
-            @RequestParam(defaultValue = "50.0") Double radiusKm,
+            @RequestParam(required = false) Double radiusKm,
             @AuthenticationPrincipal UserDetails principal) {
         if (principal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         return ResponseEntity.ok(parcelService.searchParcels(
                 from, to, fromLat, fromLng, toLat, toLng, location, lat, lng, radiusKm, principal.getUsername()));
+    }
+
+    @PostMapping("/search/route")
+    @Operation(
+            summary = "Route-based geolocation parcel search",
+            description = "Scans the road route geometry between source and destination coordinates, identifies parcels within the configurable route corridor and detour thresholds, and returns ranked traveler parcel cards with route geometry."
+    )
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
+    public ResponseEntity<RouteParcelSearchResponse> searchParcelsByRoute(
+            @RequestBody RouteParcelSearchRequest request,
+            @AuthenticationPrincipal UserDetails principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(routeMatchingService.searchParcelsByRoute(request, principal.getUsername()));
+    }
+
+    @GetMapping("/search/route")
+    @Operation(
+            summary = "Route-based geolocation parcel search (query parameters)",
+            description = "Query-parameter variant for scanning available parcels along the travel route corridor between source and destination."
+    )
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
+    public ResponseEntity<RouteParcelSearchResponse> searchParcelsByRouteQuery(
+            @RequestParam(required = false) String fromLocation,
+            @RequestParam(required = false) String toLocation,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) String fromRegion,
+            @RequestParam(required = false) String toRegion,
+            @RequestParam(required = false) Double fromLat,
+            @RequestParam(required = false) Double fromLng,
+            @RequestParam(required = false) Double toLat,
+            @RequestParam(required = false) Double toLng,
+            @RequestParam(required = false) Double currentLat,
+            @RequestParam(required = false) Double currentLng,
+            @RequestParam(required = false) String travelDate,
+            @RequestParam(required = false) String vehicleType,
+            @RequestParam(required = false) Double availableWeight,
+            @RequestParam(required = false) Double corridorRadiusKm,
+            @RequestParam(required = false) Double radiusKm,
+            @RequestParam(required = false) Double pickupRadiusKm,
+            @RequestParam(required = false) Double deliveryRadiusKm,
+            @RequestParam(required = false) Double maxDetourKm,
+            @RequestParam(defaultValue = "true") Boolean includeDetourMatches,
+            @AuthenticationPrincipal UserDetails principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        String resolvedFrom = firstNonBlank(fromLocation, from, fromRegion);
+        String resolvedTo = firstNonBlank(toLocation, to, toRegion);
+        Double resolvedCorridor = corridorRadiusKm != null ? corridorRadiusKm : radiusKm;
+        RouteParcelSearchRequest request = RouteParcelSearchRequest.builder()
+                .fromLocation(resolvedFrom)
+                .toLocation(resolvedTo)
+                .fromLat(fromLat)
+                .fromLng(fromLng)
+                .toLat(toLat)
+                .toLng(toLng)
+                .currentLat(currentLat)
+                .currentLng(currentLng)
+                .travelDate(travelDate)
+                .vehicleType(vehicleType)
+                .availableWeight(availableWeight)
+                .corridorRadiusKm(resolvedCorridor)
+                .pickupRadiusKm(pickupRadiusKm)
+                .deliveryRadiusKm(deliveryRadiusKm)
+                .maxDetourKm(maxDetourKm)
+                .includeDetourMatches(includeDetourMatches)
+                .build();
+        return ResponseEntity.ok(routeMatchingService.searchParcelsByRoute(request, principal.getUsername()));
+    }
+
+    @GetMapping("/nearby")
+    @Operation(
+            summary = "Discover nearby available parcels by GPS coordinates",
+            description = "Finds approved, available parcels whose pickup or delivery location is within radiusKm of the given GPS coordinates or location text."
+    )
+    @PreAuthorize("hasAnyRole('2', 'TRAVELER')")
+    public ResponseEntity<List<RouteMatchedParcelResponse>> getNearbyParcels(
+            @RequestParam(required = false) Double lat,
+            @RequestParam(required = false) Double lng,
+            @RequestParam(required = false) Double latitude,
+            @RequestParam(required = false) Double longitude,
+            @RequestParam(required = false) String location,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) Double radiusKm,
+            @RequestParam(required = false) Double radius,
+            @RequestParam(required = false) Double maxWeight,
+            @AuthenticationPrincipal UserDetails principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        Double resolvedLat = lat != null ? lat : latitude;
+        Double resolvedLng = lng != null ? lng : longitude;
+        String resolvedLocation = firstNonBlank(location, query, city);
+        Double resolvedRadius = radiusKm != null ? radiusKm : radius;
+        return ResponseEntity.ok(routeMatchingService.findNearbyParcels(
+                resolvedLat, resolvedLng, resolvedLocation, resolvedRadius, maxWeight, principal.getUsername()));
     }
 
     @GetMapping("/available")
@@ -130,5 +235,14 @@ public class ParcelController {
                 .parcelId(parcelId)
                 .status("CANCELLED")
                 .build());
+    }
+
+    private String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
+        return null;
     }
 }

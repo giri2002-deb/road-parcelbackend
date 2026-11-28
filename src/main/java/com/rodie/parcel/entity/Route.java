@@ -31,6 +31,39 @@ public class Route {
     @Column(name = "to_region", nullable = false)
     private String toRegion;
 
+    @Column(name = "from_address", columnDefinition = "TEXT")
+    private String fromAddress;
+
+    @Column(name = "to_address", columnDefinition = "TEXT")
+    private String toAddress;
+
+    @Column(name = "from_lat")
+    private Double fromLat;
+
+    @Column(name = "from_lng")
+    private Double fromLng;
+
+    @Column(name = "to_lat")
+    private Double toLat;
+
+    @Column(name = "to_lng")
+    private Double toLng;
+
+    @Column(name = "current_lat")
+    private Double currentLat;
+
+    @Column(name = "current_lng")
+    private Double currentLng;
+
+    @Column(name = "vehicle_type")
+    private String vehicleType;
+
+    @Column(name = "route_distance_km")
+    private Double routeDistanceKm;
+
+    @Column(name = "route_geometry_json", columnDefinition = "TEXT")
+    private String routeGeometryJson;
+
     @Column(name = "travel_date", nullable = false)
     private LocalDate travelDate;
 

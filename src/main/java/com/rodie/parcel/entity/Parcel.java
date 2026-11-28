@@ -6,7 +6,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "parcels")
+@Table(name = "parcels", indexes = {
+        @Index(name = "idx_parcels_status", columnList = "status"),
+        @Index(name = "idx_parcels_pickup_coords", columnList = "pickup_lat, pickup_lng"),
+        @Index(name = "idx_parcels_dest_coords", columnList = "destination_lat, destination_lng")
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -57,6 +61,13 @@ public class Parcel {
 
     @Column(name = "delivery_date", nullable = false)
     private LocalDate deliveryDate;
+
+    @Column(name = "pickup_date")
+    private LocalDate pickupDate;
+
+    @Builder.Default
+    @Column(name = "verification_status")
+    private String verificationStatus = "APPROVED";
 
     @Column(name = "pickup_otp")
     private String pickupOtp;

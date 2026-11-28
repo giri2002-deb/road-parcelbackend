@@ -2,8 +2,10 @@ package com.rodie.parcel.controller;
 
 import com.rodie.parcel.dto.DistancePriceResponse;
 import com.rodie.parcel.dto.LocationSearchResponse;
+import com.rodie.parcel.dto.RouteGeometryResponse;
 import com.rodie.parcel.service.LocationService;
 import com.rodie.parcel.service.PricingService;
+import com.rodie.parcel.service.RouteGeometryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ public class LocationController {
 
     private final LocationService locationService;
     private final PricingService pricingService;
+    private final RouteGeometryService routeGeometryService;
 
     @GetMapping("/search")
     @Operation(
@@ -57,5 +60,18 @@ public class LocationController {
             @RequestParam Double destinationLat,
             @RequestParam Double destinationLng) {
         return ResponseEntity.ok(pricingService.calculateDistanceAndPrice(pickupLat, pickupLng, destinationLat, destinationLng));
+    }
+
+    @GetMapping("/route-geometry")
+    @Operation(
+            summary = "Calculate road route geometry between coordinates",
+            description = "Returns road polyline points, distance in km, and estimated travel duration between source and destination coordinates."
+    )
+    public ResponseEntity<RouteGeometryResponse> calculateRouteGeometry(
+            @RequestParam Double fromLat,
+            @RequestParam Double fromLng,
+            @RequestParam Double toLat,
+            @RequestParam Double toLng) {
+        return ResponseEntity.ok(routeGeometryService.calculateRouteGeometry(fromLat, fromLng, toLat, toLng));
     }
 }
